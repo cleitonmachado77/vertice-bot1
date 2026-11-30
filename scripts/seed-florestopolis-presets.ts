@@ -1,6 +1,6 @@
 /**
  * Clona os padrões RSU canônicos (Cooper Região) para a Florestopolis (empresa 22),
- * no contato Erica — ATAF, dias úteis às 17:00.
+ * no contato Erica — ATAF, dias úteis às 15:00.
  *
  *   npx tsx scripts/seed-florestopolis-presets.ts
  */
@@ -18,7 +18,7 @@ import { normalizeWhatsappPhone } from '../src/server/phone.js';
 import { canonicalRsuPresetName, RSU_SOURCE_PRESET_IDS } from '../src/server/rsu-fardo-menu.js';
 
 const COMPANY_ID = '22';
-const SEND_TIME = '17:00';
+const SEND_TIME = '15:00';
 const FREQUENCY = 'weekdays' as const;
 const ERICA_NAME = 'Erica - ATAF - Florestopolis';
 /** Celular BR: DDD 43 + 9º dígito + 9604-3977. */

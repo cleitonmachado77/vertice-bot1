@@ -89,7 +89,7 @@ const TARGETS: TargetConfig[] = [
     companyId: '22',
     label: 'Florestópolis',
     frequency: 'weekdays',
-    sendTime: '17:00',
+    sendTime: '15:00',
     contactName: 'Erica - ATAF - Florestopolis',
     phoneRaw: '43 99604-3977',
     ensureContact: true,
