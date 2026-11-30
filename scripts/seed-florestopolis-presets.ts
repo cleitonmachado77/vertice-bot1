@@ -1,5 +1,5 @@
 /**
- * Clona os padrões RSU da Recicla Brasil para a Florestopolis (empresa 22),
+ * Clona os padrões RSU canônicos (Cooper Região) para a Florestopolis (empresa 22),
  * no contato Erica — ATAF, dias úteis às 17:00.
  *
  *   npx tsx scripts/seed-florestopolis-presets.ts
@@ -24,7 +24,7 @@ const ERICA_NAME = 'Erica - ATAF - Florestopolis';
 /** Celular BR: DDD 43 + 9º dígito + 9604-3977. */
 const ERICA_PHONE_RAW = '43 99604-3977';
 
-/** Padrões da Recicla Brasil (empresa 7) a espelhar — formato canônico RSU. */
+/** Padrões canônicos RSU (Cooper Região) a espelhar. */
 const SOURCE_PRESET_IDS = RSU_SOURCE_PRESET_IDS;
 
 loadEnv();

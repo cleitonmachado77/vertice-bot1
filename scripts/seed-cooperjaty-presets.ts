@@ -1,5 +1,5 @@
 /**
- * Clona os padrões RSU da Recicla Brasil para a Cooperjaty (empresa 12),
+ * Clona os padrões RSU canônicos (Cooper Região) para a Cooperjaty (empresa 12),
  * no contato Vanessa, dias úteis às 17:00.
  *
  *   npx tsx scripts/seed-cooperjaty-presets.ts

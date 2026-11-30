@@ -1,5 +1,5 @@
 /**
- * Clona os padrões RSU da Recicla Brasil para a Sertanópolis (empresa 9),
+ * Clona os padrões RSU canônicos (Cooper Região) para a Sertanópolis (empresa 9),
  * no contato Karol, dias úteis às 17:00.
  *
  *   npx tsx scripts/seed-sertanopolis-presets.ts

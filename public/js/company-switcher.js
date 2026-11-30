@@ -42,47 +42,13 @@ export function formsHomeHash() {
   return isRsuDashboardAvailable() ? '#/forms/dashboard' : '#/forms/recebimento';
 }
 
-/**
- * Nome curto para o seletor: marca/sigla principal, não a razão social longa.
- * Ex.: "... Arapongas - COARA" → "COARA"; "... Cambé - RECICLA BRASIL" → "Reciclabrasil".
- */
+/** Nome completo da empresa no seletor (sem abreviar). */
 export function principalCompanyName(name) {
-  const raw = String(name || '').trim().replace(/\s+/g, ' ');
-  if (!raw) return '';
-
-  if (/^reciclarenda$/i.test(raw) || /^recicla\s*renda$/i.test(raw)) return 'Reciclarenda';
-  if (/\bcoara\b/i.test(raw)) return 'COARA';
-  if (/\brecicla\s*brasil\b/i.test(raw) || /\breciclabrasil\b/i.test(raw)) return 'Reciclabrasil';
-
-  const parts = raw
-    .split(/\s[-–—]\s/)
-    .map((part) => part.trim())
-    .filter(Boolean);
-  if (parts.length >= 2) {
-    const tail = parts[parts.length - 1];
-    // Evita cair só em UF ("PR") ou sufixo genérico curto demais.
-    if (tail.length >= 3 && !/^(PR|SP|SC|RS|MG|RJ|BA|GO|DF)$/i.test(tail)) {
-      return compactBrand(tail);
-    }
-    return compactBrand(parts[0]);
-  }
-
-  if (raw.length <= 28) return compactBrand(raw);
-  return `${compactBrand(raw.slice(0, 25))}…`;
+  return String(name || '').trim().replace(/\s+/g, ' ');
 }
 
-function compactBrand(value) {
-  const text = String(value || '').trim();
-  if (!text) return '';
-  if (/^recicla\s+brasil$/i.test(text)) return 'Reciclabrasil';
-  if (/^[A-Z0-9][A-Z0-9 ./-]{1,24}$/.test(text) && text === text.toUpperCase()) {
-    return text.replace(/\s+/g, '');
-  }
-  return text;
-}
-
-function shortName(name) {
-  return principalCompanyName(name) || String(name || '').trim();
+function displayCompanyName(name) {
+  return principalCompanyName(name);
 }
 
 function readStored() {
@@ -158,11 +124,11 @@ export async function mountEntityBadge(host, me = null) {
 
   const paint = (name, meta = {}) => {
     const pending = Boolean(meta.pending);
-    const label = pending ? '…' : shortName(name || meta.error || 'Entidade');
+    const label = pending ? '…' : displayCompanyName(name || meta.error || 'Entidade');
     host.innerHTML = `
       <div class="entity-badge${pending ? ' is-pending' : ''}" data-entity-badge title="${escapeHtml(name || meta.error || '')}">
         <span class="entity-badge-icon" aria-hidden="true">
-          <svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="1.8">
+          <svg viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" stroke-width="1.8">
             <path d="M3 21h18M5 21V7l7-4 7 4v14M9 21v-6h6v6"/>
           </svg>
         </span>
@@ -212,7 +178,7 @@ function paintSwitcher(host, data, meta = {}) {
     ? '…'
     : error
       ? 'Sem empresas'
-      : shortName(active?.name || 'Selecionar');
+      : displayCompanyName(active?.name || 'Selecionar');
 
   host.innerHTML = `
     <div class="company-switcher${pending ? ' is-pending' : ''}${switchable ? '' : ' is-locked'}" data-company-switcher>
@@ -221,7 +187,7 @@ function paintSwitcher(host, data, meta = {}) {
         ${pending || (!items.length && !error) || !switchable ? 'disabled' : ''}
         title="${escapeHtml(error || active?.name || 'Empresa')}">
         <span class="company-switcher-icon" aria-hidden="true">
-          <svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="1.8">
+          <svg viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" stroke-width="1.8">
             <path d="M3 21h18M5 21V7l7-4 7 4v14M9 21v-6h6v6"/>
           </svg>
         </span>
@@ -244,7 +210,7 @@ function paintSwitcher(host, data, meta = {}) {
           <button type="button" class="company-switcher-option${item.id === active?.id ? ' is-active' : ''}"
             role="option" data-company-id="${escapeHtml(item.id)}" aria-selected="${item.id === active?.id}"
             title="${escapeHtml(item.name)}">
-            <strong>${escapeHtml(shortName(item.name))}</strong>
+            <strong>${escapeHtml(displayCompanyName(item.name))}</strong>
             <span>${escapeHtml([item.vat && `CNPJ ${item.vat}`, item.currency].filter(Boolean).join(' · ') || 'Odoo')}</span>
           </button>`,
                 )

@@ -1,6 +1,7 @@
 /**
- * Clona os padrões RSU da Recicla Brasil para a Cooper Região (empresa 20),
- * no contato Patricia, dias úteis às 17:00.
+ * Garante os padrões RSU canônicos na Cooper Região (empresa 20),
+ * no contato Patricia, dias úteis às 15:50.
+ * (Fonte dos IDs: rsu-fardo-menu — a própria Cooper Região.)
  *
  *   npx tsx scripts/seed-cooper-regiao-presets.ts
  */
@@ -18,7 +19,7 @@ import { normalizeWhatsappPhone } from '../src/server/phone.js';
 import { canonicalRsuPresetName, RSU_SOURCE_PRESET_IDS } from '../src/server/rsu-fardo-menu.js';
 
 const COMPANY_ID = '20';
-const SEND_TIME = '17:00';
+const SEND_TIME = '15:50';
 const FREQUENCY = 'weekdays' as const;
 const PATRICIA_NAME = 'Patricia - Cooper Região';
 const PATRICIA_PHONE_RAW = '43 99987-0158';

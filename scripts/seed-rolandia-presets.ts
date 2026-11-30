@@ -1,5 +1,5 @@
 /**
- * Clona os padrões RSU da Recicla Brasil para a Rolândia (empresa 16),
+ * Clona os padrões RSU canônicos (Cooper Região) para a Rolândia (empresa 16),
  * no contato Valmir Machado, dias úteis às 17:00.
  *
  *   npx tsx scripts/seed-rolandia-presets.ts

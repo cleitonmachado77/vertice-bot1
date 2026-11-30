@@ -1,17 +1,17 @@
 /**
  * Contrato dos menus RSU de bag/fardo no WhatsApp e nos seeds.
- * Novas entidades devem clonar estes IDs (Recicla Brasil) para manter o mesmo formato.
+ * Novas entidades devem clonar estes IDs (Cooper Região) para manter o mesmo formato.
  *
  * Ordem no submenu Vértice RSU (por kind):
  *   purchase → product → production → sale
  *
  * Produção traz dois padrões (com bags e sem bags), na ordem abaixo.
  */
-export const RSU_BAG_SEPARATION_PRESET_ID = '34673f79-a413-4832-940e-7f6427c9e070';
-export const RSU_FARDO_CONVERTER_PRESET_ID = 'be8a792d-97e5-4d71-a54d-c3e51e667ed5';
-export const RSU_FARDO_ENTREGA_PRESET_ID = 'a7e2be06-b04f-4c9d-85ee-a8d27630f460';
-export const RSU_FARDO_VENDA_PRESET_ID = 'ff297445-83fb-4dc2-89f8-3b30976a5d95';
-export const RSU_RECEBIMENTO_PRESET_ID = '368672c7-ea66-46d5-ba6f-123753f4683a';
+export const RSU_BAG_SEPARATION_PRESET_ID = 'b5d0f0a5-debb-42ba-95c1-19ff98512e9b';
+export const RSU_FARDO_CONVERTER_PRESET_ID = '31311bee-7ac5-449a-9256-1c9eaa7bbe23';
+export const RSU_FARDO_ENTREGA_PRESET_ID = 'f8bd1880-bbeb-463f-9b99-e899a3c1bc9d';
+export const RSU_FARDO_VENDA_PRESET_ID = '1ab0b03a-00f0-4ccc-bb75-e47d6de97fa3';
+export const RSU_RECEBIMENTO_PRESET_ID = '6e39af20-ffa4-4648-9626-0c4c048d2fdb';
 
 export const RSU_FARDO_MENU_NAMES = {
   converter: 'Converter BAGS para Fardos',
