@@ -1,6 +1,6 @@
 import { many } from './db.js';
 import { FORMS_BOT_LINES_FIELD, isLinesMoreDoneAnswer, parseQtyProductChunks } from './forms-bot-fields.js';
-import { sqlPartnerVisibleInCompany } from './forms-companies.js';
+import { sqlPartnerVisibleInCompany, sqlVendorOwnedByCompany } from './forms-companies.js';
 import type { FormCatalogRef, FormField, FormKind } from './forms-fields.js';
 import { headerFieldsFor, lineFieldsFor } from './forms-fields.js';
 import { repairCorruptedName } from './forms-name-key.js';
@@ -98,9 +98,12 @@ async function queryCatalogOptions(
 ): Promise<MatchCandidate[]> {
   if (field.key === 'vendor' || field.key === 'customer') {
     const wantVendor = field.key === 'vendor';
+    const scope = wantVendor
+      ? sqlVendorOwnedByCompany('$1')
+      : sqlPartnerVisibleInCompany('$1');
     const rows = await many<{ name: string; is_customer: number; is_vendor: number }>(
       `SELECT name, is_customer, is_vendor FROM forms_partners
-       WHERE ${sqlPartnerVisibleInCompany('$1')}
+       WHERE ${scope}
        ORDER BY name ASC`,
       [companyId],
     );

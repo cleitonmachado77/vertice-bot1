@@ -78,7 +78,7 @@ export async function resolveProducer(
   if (partnerId && partnerId !== '__custom__') {
     const row = await one<{ id: string; name: string }>(
       `SELECT id, name FROM forms_partners
-       WHERE id = $1 AND is_vendor = 1 AND (company_odoo_id = $2 OR company_odoo_id = '0')`,
+       WHERE id = $1 AND is_vendor = 1 AND company_odoo_id = $2`,
       [partnerId, companyId],
     );
     if (!row) throw new Error('Fornecedor não encontrado');

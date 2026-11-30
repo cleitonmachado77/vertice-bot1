@@ -27,9 +27,17 @@ export function resolvePartnerCompanyOdooId(raw: unknown): string {
   return resolveCompanyOdooId(raw);
 }
 
-/** SQL: parceiros da empresa ativa + compartilhados. `param` = placeholder ($1, $2…). */
+/** SQL: parceiros da empresa ativa + compartilhados (clientes / cadastro geral). */
 export function sqlPartnerVisibleInCompany(param: string, column = 'company_odoo_id'): string {
   return `(${column} = ${param} OR ${column} = '${SHARED_COMPANY_ODOO_ID}')`;
+}
+
+/**
+ * SQL: fornecedores só da empresa (sem compartilhados).
+ * Espelha a distribuição por company_id do Odoo no painel e no bot.
+ */
+export function sqlVendorOwnedByCompany(param: string, column = 'company_odoo_id'): string {
+  return `${column} = ${param}`;
 }
 
 export type FormsCompany = {

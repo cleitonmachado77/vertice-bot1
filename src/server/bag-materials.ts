@@ -92,6 +92,104 @@ export const BAG_MATERIALS_ROLANDIA: BagMaterial[] = [
   { name: 'VIDRO', code: 'VID', category: 'Vidro' },
 ];
 
+/** Tipos da Cooper Região / Londrina (Bag/Fardo) — abreviacoes_products_import_template.xlsx. */
+export const BAG_MATERIALS_COOPER_REGIAO: BagMaterial[] = [
+  { name: 'ALUMINIO BLOCO 2', code: 'AB2', category: 'Metal Não Ferroso' },
+  { name: 'ACRILICO', code: 'ACR', category: 'Outros' },
+  { name: 'ALUMINIO BLOCO', code: 'ALB', category: 'Metal Não Ferroso' },
+  { name: 'ALUMINIO PANELA', code: 'ALP', category: 'Metal Não Ferroso' },
+  { name: 'ALUMINIO LATINHA SOLTO', code: 'ALS', category: 'Metal Não Ferroso' },
+  { name: 'ALUMINIO TUBINHO', code: 'ALT', category: 'Metal Não Ferroso' },
+  { name: 'ANTIMONIO', code: 'ANT', category: 'Metal Não Ferroso' },
+  { name: 'ALUMINIO PERFIL', code: 'APE', category: 'Metal Não Ferroso' },
+  { name: 'ALUMINIO TUBINHO SUJO', code: 'ATS', category: 'Metal Não Ferroso' },
+  { name: 'BATERIA', code: 'BAT', category: 'Metal Não Ferroso' },
+  { name: 'CAPA DE CD', code: 'CAC', category: 'Outros' },
+  { name: 'CAIXARIA', code: 'CAI', category: 'Papel' },
+  { name: 'COPINHO BRANCO', code: 'CBR', category: 'Plástico' },
+  { name: 'CD', code: 'CDS', category: 'Outros' },
+  { name: 'CHAPARIA', code: 'CHA', category: 'Metal Não Ferroso' },
+  { name: 'COBRE', code: 'COB', category: 'Metal Não Ferroso' },
+  { name: 'COPINHO COLORIDO', code: 'COC', category: 'Plástico' },
+  { name: 'COBRE LIMPO', code: 'COL', category: 'Metal Não Ferroso' },
+  { name: 'COPINHO YAKULT', code: 'COY', category: 'Plástico' },
+  { name: 'DANONE BRANCO', code: 'DAB', category: 'Plástico' },
+  { name: 'DANONE COLORIDO', code: 'DAC', category: 'Plástico' },
+  { name: 'GARRAFAS 600 ML(CAÇULA)', code: 'G6C', category: 'Vidro' },
+  { name: 'GARRAFAS 600 ML', code: 'G6M', category: 'Vidro' },
+  { name: 'GARRAFÃO', code: 'GAR', category: 'Vidro' },
+  { name: 'ISOPOR', code: 'ISO', category: 'Isopor' },
+  { name: 'ISOPOR PRENSADO', code: 'ISP', category: 'Isopor' },
+  { name: 'ISOPOR SOLTO', code: 'ISS', category: 'Isopor' },
+  { name: 'JORNAL', code: 'JOR', category: 'Papel' },
+  { name: 'LONGNECK 300 ML', code: 'L3M', category: 'Vidro' },
+  { name: 'LITRINHO AMBEV', code: 'LIA', category: 'Vidro' },
+  { name: 'LONGNECK 355 ML', code: 'LOM', category: 'Vidro' },
+  { name: 'LT. DE PINGA DE V. BARREIRO', code: 'LPV', category: 'Vidro' },
+  { name: 'LT DE SUCO', code: 'LTS', category: 'Vidro' },
+  { name: 'LT DE VINHO', code: 'LTV', category: 'Vidro' },
+  { name: 'METAL', code: 'MET', category: 'Metal Não Ferroso' },
+  { name: 'MISTO', code: 'MIS', category: 'Papel' },
+  { name: 'ÓLEO VEGETAL', code: 'OLV', category: 'Óleo' },
+  { name: 'PAPEL BRANCO', code: 'PAB', category: 'Papel' },
+  { name: 'PAPELAO', code: 'PAP', category: 'Papel' },
+  { name: 'PP BALDE/BACIA BRANCO', code: 'PBB', category: 'Plástico' },
+  { name: 'PP BALDE/BACIA COLORIDO', code: 'PBC', category: 'Plástico' },
+  { name: 'PEAD BRANCO LIMPO', code: 'PBL', category: 'Plástico' },
+  { name: 'PP BALDE/BACIA MISTO', code: 'PBM', category: 'Plástico' },
+  { name: 'PP BALDE/BACIA PRETO', code: 'PBP', category: 'Plástico' },
+  { name: 'PET BRANCA', code: 'PBR', category: 'Plástico' },
+  { name: 'PEAD BRANCO SUJO', code: 'PBS', category: 'Plástico' },
+  { name: 'PET BANDEJA TRANSPARENTE', code: 'PBT', category: 'Plástico' },
+  { name: 'PS DE CARLOTA', code: 'PCA', category: 'Plástico' },
+  { name: 'PVC COLORIDO', code: 'PCL', category: 'Plástico' },
+  { name: 'PET COLORIDO', code: 'PCO', category: 'Plástico' },
+  { name: 'PET AZUL', code: 'PEA', category: 'Plástico' },
+  { name: 'PEAD - BOMBONAS', code: 'PEB', category: 'Plástico' },
+  { name: 'PEAD COLORIDO', code: 'PEC', category: 'Plástico' },
+  { name: 'PEAD - GALÃO', code: 'PEG', category: 'Plástico' },
+  { name: 'PET OLEO', code: 'PEO', category: 'Plástico' },
+  { name: 'PERSIANA', code: 'PER', category: 'Metal Não Ferroso' },
+  { name: 'PET', code: 'PET', category: 'Plástico' },
+  { name: 'PLASTICO FINO-BRANCO', code: 'PFB', category: 'Plástico' },
+  { name: 'PLASTICO FINO -COLORIDO', code: 'PFC', category: 'Plástico' },
+  { name: 'PVC FLEXIVEL COLORIDO', code: 'PFO', category: 'Plástico' },
+  { name: 'PLASTICO FINO -COLORIDO SEM O PRETO', code: 'PFP', category: 'Plástico' },
+  { name: 'PLACA DIGITAL', code: 'PLD', category: 'Outros' },
+  { name: 'PLASTICO FINO-PRETO', code: 'PLP', category: 'Plástico' },
+  { name: 'POTE GRANDE', code: 'POG', category: 'Vidro' },
+  { name: 'POTES DE VIDRO', code: 'POV', category: 'Vidro' },
+  { name: 'PP MANTEIGA', code: 'PPM', category: 'Plástico' },
+  { name: 'PS BRANCO/BEGE', code: 'PSB', category: 'Plástico' },
+  { name: 'PS COLORIDO', code: 'PSC', category: 'Plástico' },
+  { name: 'PS FLEXIVEL', code: 'PSF', category: 'Plástico' },
+  { name: 'P.S BCO', code: 'PSO', category: 'Plástico' },
+  { name: 'PS PRETO', code: 'PSP', category: 'Plástico' },
+  { name: 'PVC FLEXIVEL BRANCO', code: 'PVB', category: 'Plástico' },
+  { name: 'PVC', code: 'PVC', category: 'Plástico' },
+  { name: 'RADIADOR COM ALUMINIO', code: 'RAA', category: 'Metal Não Ferroso' },
+  { name: 'RADIADOR COM COBRE', code: 'RAC', category: 'Metal Não Ferroso' },
+  { name: 'RAIO X DIGITAL', code: 'RXD', category: 'Outros' },
+  { name: 'SACOLINHA', code: 'SAC', category: 'Plástico' },
+  { name: 'SUCATA DE ALUMINIO MARMITA(MARMITEX)', code: 'SAM', category: 'Metal Não Ferroso' },
+  { name: 'SUCATA DE COBRE(FIO)', code: 'SCF', category: 'Metal Não Ferroso' },
+  { name: 'SUCATA DE INOX FERROSO', code: 'SIF', category: 'Metal Ferroso' },
+  { name: 'SUCATA DE INOX PANELA', code: 'SIP', category: 'Metal Não Ferroso' },
+  { name: 'SUCATA METALICA 2', code: 'SM2', category: 'Metal Não Ferroso' },
+  { name: 'SUCATA METALICA 2(MOTORZINHO DE ALUMINIO)', code: 'SMM', category: 'Metal Não Ferroso' },
+  { name: 'SORO - PET', code: 'SOP', category: 'Plástico' },
+  { name: 'SORO - PEAD', code: 'SPE', category: 'Plástico' },
+  { name: 'SUCATA METALICA 2(MOTORZINHO DE COBRE)', code: 'SUC', category: 'Metal Não Ferroso' },
+  { name: 'SUCATA DE FERRO', code: 'SUF', category: 'Metal Ferroso' },
+  { name: 'SUCATA DE INOX', code: 'SUI', category: 'Metal Não Ferroso' },
+  { name: 'SUCATA METALICA', code: 'SUM', category: 'Metal Não Ferroso' },
+  { name: 'TAMPINHA', code: 'TAM', category: 'Metal Não Ferroso' },
+  { name: 'TERCEIRA FINO', code: 'TEF', category: 'Papel' },
+  { name: 'TERCEIRA GROSSO', code: 'TEG', category: 'Papel' },
+  { name: 'TETRA', code: 'TET', category: 'Papel' },
+  { name: 'VIDRO CACO', code: 'VIC', category: 'Vidro' },
+];
+
 /** Tipos da Cooperjaty / Jataizinho (Bag/Fardo) — PDF Abreviações de Produtos. */
 export const BAG_MATERIALS_COOPERJATY: BagMaterial[] = [
   { name: 'ALUMINIO', code: 'ALU', category: 'Metal Não Ferroso' },
@@ -131,16 +229,19 @@ export const BAG_MATERIALS_COOPERJATY: BagMaterial[] = [
 export const FLORESTOPOLIS_COMPANY_SETTING = 'odoo_company_florestopolis_id';
 export const SERTANOPOLIS_COMPANY_SETTING = 'odoo_company_sertanopolis_id';
 export const COOPERJATY_COMPANY_SETTING = 'odoo_company_cooperjaty_id';
+export const COOPER_REGIAO_COMPANY_SETTING = 'odoo_company_cooper_regiao_id';
 export const ROLANDIA_COMPANY_SETTING = 'odoo_company_rolandia_id';
 
 /** Ids Odoo conhecidos (fallback se o setting ainda não foi gravado). */
 const FLORESTOPOLIS_COMPANY_ID_FALLBACK = 22;
 const SERTANOPOLIS_COMPANY_ID_FALLBACK = 9;
 const COOPERJATY_COMPANY_ID_FALLBACK = 12;
+const COOPER_REGIAO_COMPANY_ID_FALLBACK = 20;
 const ROLANDIA_COMPANY_ID_FALLBACK = 16;
 
 /** Siglas exclusivas + Recicla por último (códigos compartilhados mantêm o nome da Recicla). */
 const BY_CODE = new Map<string, BagMaterial>([
+  ...BAG_MATERIALS_COOPER_REGIAO.map((item) => [item.code, item] as const),
   ...BAG_MATERIALS_COOPERJATY.map((item) => [item.code, item] as const),
   ...BAG_MATERIALS_SERTANOPOLIS.map((item) => [item.code, item] as const),
   ...BAG_MATERIALS_FLORESTOPOLIS.map((item) => [item.code, item] as const),
@@ -157,6 +258,8 @@ export function materialsForCompany(companyId: number): BagMaterial[] {
   if (companyId === sertaId) return BAG_MATERIALS_SERTANOPOLIS;
   const jatyId = Number(getCooperjatyCompanyId() || COOPERJATY_COMPANY_ID_FALLBACK);
   if (companyId === jatyId) return BAG_MATERIALS_COOPERJATY;
+  const regiaoId = Number(getCooperRegiaoCompanyId() || COOPER_REGIAO_COMPANY_ID_FALLBACK);
+  if (companyId === regiaoId) return BAG_MATERIALS_COOPER_REGIAO;
   const rolandiaId = Number(getRolandiaCompanyId() || ROLANDIA_COMPANY_ID_FALLBACK);
   if (companyId === rolandiaId) return BAG_MATERIALS_ROLANDIA;
   return BAG_MATERIALS;
@@ -172,6 +275,10 @@ export function getSertanopolisCompanyId(): string {
 
 export function getCooperjatyCompanyId(): string {
   return String(getSetting(COOPERJATY_COMPANY_SETTING) || '').trim();
+}
+
+export function getCooperRegiaoCompanyId(): string {
+  return String(getSetting(COOPER_REGIAO_COMPANY_SETTING) || '').trim();
 }
 
 export function getRolandiaCompanyId(): string {

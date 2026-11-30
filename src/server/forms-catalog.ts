@@ -3,6 +3,7 @@ import { many, one, run } from './db.js';
 import {
   getActiveCompany,
   getActiveCompanyId,
+  SHARED_COMPANY_ODOO_ID,
   sqlPartnerVisibleInCompany,
 } from './forms-companies.js';
 import { emptyHeader } from './forms-fields.js';
@@ -116,20 +117,30 @@ export async function listCatalogPartners(): Promise<CatalogPartner[]> {
     is_customer: number;
     is_vendor: number;
     odoo_id: string;
+    company_odoo_id: string;
   }>(
-    `SELECT id, name, is_customer, is_vendor, COALESCE(odoo_id, '') AS odoo_id
+    `SELECT id, name, is_customer, is_vendor, COALESCE(odoo_id, '') AS odoo_id,
+            COALESCE(company_odoo_id, '') AS company_odoo_id
      FROM forms_partners
      WHERE ${sqlPartnerVisibleInCompany('$1')}
      ORDER BY name ASC`,
     [companyId],
   );
-  return rows.map((row) => ({
-    id: row.id,
-    name: row.name,
-    is_customer: Number(row.is_customer) === 1,
-    is_vendor: Number(row.is_vendor) === 1,
-    odoo_id: row.odoo_id || '',
-  }));
+  return rows.map((row) => {
+    const owned = row.company_odoo_id === companyId;
+    // Fornecedor só aparece na empresa dona (não nos compartilhados company_id vazio).
+    const isVendor = Number(row.is_vendor) === 1 && owned;
+    const isCustomer =
+      Number(row.is_customer) === 1 &&
+      (owned || row.company_odoo_id === SHARED_COMPANY_ODOO_ID);
+    return {
+      id: row.id,
+      name: row.name,
+      is_customer: isCustomer,
+      is_vendor: isVendor,
+      odoo_id: row.odoo_id || '',
+    };
+  }).filter((row) => row.is_customer || row.is_vendor);
 }
 
 export async function getFormsCatalog(options: { backfill?: boolean } = {}): Promise<{
@@ -224,6 +235,11 @@ export async function upsertPartner(
   if (!clean) return null;
   const key = partnerNameKey(clean);
   const companyId = String(companyOdooId || '').trim() || getActiveCompanyId();
+  // Fornecedor: só na empresa. Cliente: empresa + compartilhados.
+  const scope =
+    role === 'vendor'
+      ? 'company_odoo_id = $2'
+      : sqlPartnerVisibleInCompany('$2');
   const existing = await one<{
     id: string;
     name: string;
@@ -231,7 +247,7 @@ export async function upsertPartner(
     is_vendor: number;
   }>(
     `SELECT id, name, is_customer, is_vendor FROM forms_partners
-     WHERE name_key = $1 AND ${sqlPartnerVisibleInCompany('$2')}
+     WHERE name_key = $1 AND ${scope}
      ORDER BY CASE WHEN company_odoo_id = $2 THEN 0 ELSE 1 END
      LIMIT 1`,
     [key, companyId],

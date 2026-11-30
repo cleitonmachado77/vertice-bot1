@@ -97,8 +97,8 @@ export async function listAgroCatalog(companyId: string): Promise<{
   const buyers = await listDeliveryPointBuyers(companyId);
   const producers = await many<AgroBuyer>(
     `SELECT DISTINCT ON (lower(name)) id, name FROM forms_partners
-     WHERE is_vendor = 1 AND (company_odoo_id = $1 OR company_odoo_id = '0')
-     ORDER BY lower(name), CASE WHEN company_odoo_id = $1 THEN 0 ELSE 1 END, name ASC`,
+     WHERE is_vendor = 1 AND company_odoo_id = $1
+     ORDER BY lower(name), name ASC`,
     [companyId],
   );
   producers.sort((a, b) => a.name.localeCompare(b.name, 'pt-BR'));

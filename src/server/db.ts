@@ -494,6 +494,22 @@ async function migrate(): Promise<void> {
     `CREATE UNIQUE INDEX IF NOT EXISTS ux_forms_partners_company_name
      ON forms_partners(company_odoo_id, name_key)`,
   );
+  // Um odoo_id = um parceiro no Vertice (evita cópias em companies distintas após reclassificação).
+  await run(
+    `DELETE FROM forms_partners p
+     USING forms_partners newer
+     WHERE p.odoo_id <> ''
+       AND p.odoo_id = newer.odoo_id
+       AND p.id <> newer.id
+       AND (
+         newer.updated_at > p.updated_at
+         OR (newer.updated_at = p.updated_at AND newer.id > p.id)
+       )`,
+  );
+  await run(
+    `CREATE UNIQUE INDEX IF NOT EXISTS ux_forms_partners_odoo_id
+     ON forms_partners(odoo_id) WHERE odoo_id <> ''`,
+  );
   await run(`CREATE INDEX IF NOT EXISTS idx_forms_documents_company ON forms_documents(company_odoo_id, kind)`);
   await run(`CREATE INDEX IF NOT EXISTS idx_forms_partners_company ON forms_partners(company_odoo_id)`);
   await run(`

@@ -1,6 +1,10 @@
 import { randomUUID } from 'node:crypto';
 import { many, one, run } from './db.js';
-import { getActiveCompanyId, sqlPartnerVisibleInCompany } from './forms-companies.js';
+import {
+  getActiveCompanyId,
+  sqlPartnerVisibleInCompany,
+  sqlVendorOwnedByCompany,
+} from './forms-companies.js';
 import { emptyHeader } from './forms-fields.js';
 import { listCatalogProducts, type CatalogProduct } from './forms-catalog.js';
 import { partnerNameKey } from './forms-name-key.js';
@@ -104,9 +108,11 @@ export async function listEntityPartners(
   role: 'customer' | 'vendor' | 'all' = 'all',
 ): Promise<EntityPartner[]> {
   const companyId = getActiveCompanyId();
+  const scope =
+    role === 'vendor' ? sqlVendorOwnedByCompany('$1') : sqlPartnerVisibleInCompany('$1');
   let sql = `SELECT ${PARTNER_SELECT}
              FROM forms_partners
-             WHERE ${sqlPartnerVisibleInCompany('$1')}`;
+             WHERE ${scope}`;
   const params: unknown[] = [companyId];
   if (role === 'customer') sql += ` AND is_customer = 1`;
   if (role === 'vendor') sql += ` AND is_vendor = 1`;
@@ -182,10 +188,10 @@ export async function saveEntityPartner(input: {
     return mapPartner(row);
   }
 
+  // Conflito só na mesma empresa — não reaproveitar parceiro compartilhado ao criar fornecedor.
   const conflict = await one<{ id: string }>(
     `SELECT id FROM forms_partners
-     WHERE name_key = $1 AND ${sqlPartnerVisibleInCompany('$2')}
-     ORDER BY CASE WHEN company_odoo_id = $2 THEN 0 ELSE 1 END
+     WHERE name_key = $1 AND company_odoo_id = $2
      LIMIT 1`,
     [key, companyId],
   );
@@ -436,10 +442,14 @@ export async function entitiesSummary(): Promise<{
   customers: number;
   vendors: number;
 }> {
-  const [products, partners] = await Promise.all([listCatalogProducts(), listEntityPartners('all')]);
+  const [products, customers, vendors] = await Promise.all([
+    listCatalogProducts(),
+    listEntityPartners('customer'),
+    listEntityPartners('vendor'),
+  ]);
   return {
     products: products.length,
-    customers: partners.filter((p) => p.is_customer).length,
-    vendors: partners.filter((p) => p.is_vendor).length,
+    customers: customers.length,
+    vendors: vendors.length,
   };
 }

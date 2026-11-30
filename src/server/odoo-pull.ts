@@ -93,6 +93,15 @@ function orderStatus(state: string): string {
   return raw || 'draft';
 }
 
+/** Remove cópias extras do mesmo odoo_id (mantém a preferida). */
+async function deleteOtherPartnerOdooCopies(odooId: string, keepId: string): Promise<void> {
+  if (!odooId || odooId === '0') return;
+  await run(`DELETE FROM forms_partners WHERE odoo_id = $1 AND odoo_id <> '' AND id <> $2`, [
+    odooId,
+    keepId,
+  ]);
+}
+
 async function upsertPartnerRow(input: {
   name: string;
   isCustomer: boolean;
@@ -112,30 +121,44 @@ async function upsertPartnerRow(input: {
   if (!clean) return;
   const key = partnerNameKey(clean);
   const companyId = input.companyOdooId || DEFAULT_COMPANY_ODOO_ID;
+  const odooId = input.odooId > 0 ? String(input.odooId) : '';
   const email = String(input.email || '').trim();
   const phone = String(input.phone || '').trim();
   const vat = String(input.vat || '').trim();
   const street = String(input.street || '').trim();
   const city = String(input.city || '').trim();
   const isCompany = input.isCompany ? 1 : 0;
-  // Preferir odoo_id global (reclassifica company_id false → compartilhado).
-  const existing =
-    (input.odooId > 0
-      ? await one<{ id: string }>(
-          `SELECT id FROM forms_partners WHERE odoo_id = $1 AND odoo_id <> '' LIMIT 1`,
-          [String(input.odooId)],
-        )
-      : undefined) ||
+  const isCustomer = input.isCustomer ? 1 : 0;
+  const isVendor = input.isVendor ? 1 : 0;
+
+  // 1) linha já na empresa alvo com mesmo nome
+  // 2) qualquer linha com o mesmo odoo_id (reclassifica company)
+  // 3) insert novo
+  const byCompanyName = await one<{ id: string }>(
+    `SELECT id FROM forms_partners WHERE company_odoo_id = $1 AND name_key = $2 LIMIT 1`,
+    [companyId, key],
+  );
+  const byOdoo =
+    odooId &&
     (await one<{ id: string }>(
       `SELECT id FROM forms_partners
-       WHERE company_odoo_id = $1 AND name_key = $2
+       WHERE odoo_id = $1 AND odoo_id <> ''
+       ORDER BY CASE WHEN company_odoo_id = $2 THEN 0 ELSE 1 END, updated_at DESC
        LIMIT 1`,
-      [companyId, key],
+      [odooId, companyId],
     ));
-  if (existing) {
+
+  let targetId = byCompanyName?.id || byOdoo?.id || '';
+
+  // Se nome+empresa e odoo_id apontam para linhas diferentes, funde na da empresa alvo.
+  if (byCompanyName && byOdoo && byCompanyName.id !== byOdoo.id) {
+    targetId = byCompanyName.id;
+    await run(`DELETE FROM forms_partners WHERE id = $1`, [byOdoo.id]);
+  }
+
+  if (targetId) {
     try {
       if (input.withDetails) {
-        // Pull completo: espelha ranks do Odoo (não GREATEST — senão nunca remove fornecedor).
         await run(
           `UPDATE forms_partners
            SET name = $2, name_key = $3, is_customer = $4, is_vendor = $5,
@@ -144,12 +167,12 @@ async function upsertPartnerRow(input: {
                updated_at = NOW()
            WHERE id = $1`,
           [
-            existing.id,
+            targetId,
             clean,
             key,
-            input.isCustomer ? 1 : 0,
-            input.isVendor ? 1 : 0,
-            String(input.odooId),
+            isCustomer,
+            isVendor,
+            odooId,
             companyId,
             email,
             phone,
@@ -165,59 +188,59 @@ async function upsertPartnerRow(input: {
            SET name = $2, name_key = $3, is_customer = GREATEST(is_customer, $4),
                is_vendor = GREATEST(is_vendor, $5), odoo_id = $6, company_odoo_id = $7, updated_at = NOW()
            WHERE id = $1`,
-          [
-            existing.id,
-            clean,
-            key,
-            input.isCustomer ? 1 : 0,
-            input.isVendor ? 1 : 0,
-            String(input.odooId),
-            companyId,
-          ],
+          [targetId, clean, key, isCustomer, isVendor, odooId, companyId],
         );
       }
     } catch (error) {
       const msg = error instanceof Error ? error.message : String(error);
       if (!/ux_forms_partners_company_name|duplicate key/i.test(msg)) throw error;
-      await run(
-        `UPDATE forms_partners
-         SET is_customer = GREATEST(is_customer, $3), is_vendor = GREATEST(is_vendor, $4),
-             odoo_id = CASE WHEN $5 <> '' AND $5 <> '0' THEN $5 ELSE odoo_id END,
-             updated_at = NOW()
-         WHERE company_odoo_id = $1 AND name_key = $2`,
-        [companyId, key, input.isCustomer ? 1 : 0, input.isVendor ? 1 : 0, String(input.odooId)],
+      // Colisão ao mudar company_odoo_id: aplica no registro (empresa, nome) e remove o antigo.
+      const winner = await one<{ id: string }>(
+        `SELECT id FROM forms_partners WHERE company_odoo_id = $1 AND name_key = $2 LIMIT 1`,
+        [companyId, key],
       );
+      if (!winner) throw error;
+      if (input.withDetails) {
+        await run(
+          `UPDATE forms_partners
+           SET name = $2, is_customer = $3, is_vendor = $4, odoo_id = $5,
+               email = $6, phone = $7, vat = $8, street = $9, city = $10, is_company = $11,
+               updated_at = NOW()
+           WHERE id = $1`,
+          [winner.id, clean, isCustomer, isVendor, odooId, email, phone, vat, street, city, isCompany],
+        );
+      } else {
+        await run(
+          `UPDATE forms_partners
+           SET name = $2, is_customer = GREATEST(is_customer, $3), is_vendor = GREATEST(is_vendor, $4),
+               odoo_id = CASE WHEN $5 <> '' THEN $5 ELSE odoo_id END, updated_at = NOW()
+           WHERE id = $1`,
+          [winner.id, clean, isCustomer, isVendor, odooId],
+        );
+      }
+      if (winner.id !== targetId) {
+        await run(`DELETE FROM forms_partners WHERE id = $1`, [targetId]);
+      }
+      targetId = winner.id;
     }
+    if (odooId) await deleteOtherPartnerOdooCopies(odooId, targetId);
     return;
   }
+
+  const newId = randomUUID();
   try {
     await run(
       `INSERT INTO forms_partners(
          id, name, name_key, is_customer, is_vendor, odoo_id, company_odoo_id,
          email, phone, vat, street, city, is_company, created_at, updated_at
-       ) VALUES($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12, $13, NOW(), NOW())
-       ON CONFLICT (company_odoo_id, name_key) DO UPDATE SET
-         name = EXCLUDED.name,
-         is_customer = GREATEST(forms_partners.is_customer, EXCLUDED.is_customer),
-         is_vendor = GREATEST(forms_partners.is_vendor, EXCLUDED.is_vendor),
-         odoo_id = CASE
-           WHEN EXCLUDED.odoo_id <> '' AND EXCLUDED.odoo_id <> '0' THEN EXCLUDED.odoo_id
-           ELSE forms_partners.odoo_id
-         END,
-         email = CASE WHEN EXCLUDED.email <> '' THEN EXCLUDED.email ELSE forms_partners.email END,
-         phone = CASE WHEN EXCLUDED.phone <> '' THEN EXCLUDED.phone ELSE forms_partners.phone END,
-         vat = CASE WHEN EXCLUDED.vat <> '' THEN EXCLUDED.vat ELSE forms_partners.vat END,
-         street = CASE WHEN EXCLUDED.street <> '' THEN EXCLUDED.street ELSE forms_partners.street END,
-         city = CASE WHEN EXCLUDED.city <> '' THEN EXCLUDED.city ELSE forms_partners.city END,
-         is_company = GREATEST(forms_partners.is_company, EXCLUDED.is_company),
-         updated_at = NOW()`,
+       ) VALUES($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12, $13, NOW(), NOW())`,
       [
-        randomUUID(),
+        newId,
         clean,
         key,
-        input.isCustomer ? 1 : 0,
-        input.isVendor ? 1 : 0,
-        String(input.odooId),
+        isCustomer,
+        isVendor,
+        odooId,
         companyId,
         email,
         phone,
@@ -228,13 +251,12 @@ async function upsertPartnerRow(input: {
       ],
     );
   } catch (error) {
-    // Colisão rara (odoo_id vs name_key): atualiza pelo par empresa+nome.
     const msg = error instanceof Error ? error.message : String(error);
     if (!/ux_forms_partners_company_name|duplicate key/i.test(msg)) throw error;
     await run(
       `UPDATE forms_partners
-       SET name = $3, is_customer = GREATEST(is_customer, $4), is_vendor = GREATEST(is_vendor, $5),
-           odoo_id = CASE WHEN $6 <> '' AND $6 <> '0' THEN $6 ELSE odoo_id END,
+       SET name = $3, is_customer = $4, is_vendor = $5,
+           odoo_id = CASE WHEN $6 <> '' THEN $6 ELSE odoo_id END,
            email = CASE WHEN $7 <> '' THEN $7 ELSE email END,
            phone = CASE WHEN $8 <> '' THEN $8 ELSE phone END,
            vat = CASE WHEN $9 <> '' THEN $9 ELSE vat END,
@@ -247,9 +269,9 @@ async function upsertPartnerRow(input: {
         companyId,
         key,
         clean,
-        input.isCustomer ? 1 : 0,
-        input.isVendor ? 1 : 0,
-        String(input.odooId),
+        isCustomer,
+        isVendor,
+        odooId,
         email,
         phone,
         vat,
@@ -258,6 +280,13 @@ async function upsertPartnerRow(input: {
         isCompany,
       ],
     );
+  }
+  if (odooId) {
+    const kept = await one<{ id: string }>(
+      `SELECT id FROM forms_partners WHERE company_odoo_id = $1 AND name_key = $2 LIMIT 1`,
+      [companyId, key],
+    );
+    if (kept) await deleteOtherPartnerOdooCopies(odooId, kept.id);
   }
 }
 
@@ -467,7 +496,35 @@ async function pullProducts(sinceIso?: string | null): Promise<number> {
   return products;
 }
 
+/** Antes do pull: deixa 1 linha por odoo_id (preferindo a mais recente). */
+async function dedupePartnersByOdooId(): Promise<number> {
+  const dupes = await many<{ odoo_id: string; keep_id: string; extra: number }>(
+    `SELECT odoo_id,
+            (ARRAY_AGG(id ORDER BY updated_at DESC))[1] AS keep_id,
+            (COUNT(*) - 1)::int AS extra
+     FROM forms_partners
+     WHERE odoo_id <> ''
+     GROUP BY odoo_id
+     HAVING COUNT(*) > 1`,
+  );
+  let removed = 0;
+  for (const row of dupes) {
+    await run(`DELETE FROM forms_partners WHERE odoo_id = $1 AND odoo_id <> '' AND id <> $2`, [
+      row.odoo_id,
+      row.keep_id,
+    ]);
+    removed += Number(row.extra || 0);
+  }
+  return removed;
+}
+
 async function pullPartners(sinceIso?: string | null): Promise<number> {
+  // Full pull: limpa cópias antes de reaplicar company_id do Odoo.
+  if (!sinceIso) {
+    const removed = await dedupePartnersByOdooId();
+    if (removed > 0) console.log(`odoo-pull: removidas ${removed} cópias de parceiros (odoo_id)`);
+  }
+
   const rows = await odooSearchRead<{
     id: number;
     name: string;

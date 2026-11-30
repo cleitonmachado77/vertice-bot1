@@ -11,8 +11,8 @@ export async function refreshAgroMirror(companyId: string): Promise<void> {
      FROM (
        SELECT DISTINCT ON (lower(name)) id, name
        FROM forms_partners
-       WHERE is_vendor = 1 AND (company_odoo_id = $1 OR company_odoo_id = '0')
-       ORDER BY lower(name), CASE WHEN company_odoo_id = $1 THEN 0 ELSE 1 END, updated_at DESC
+       WHERE is_vendor = 1 AND company_odoo_id = $1
+       ORDER BY lower(name), updated_at DESC
      ) match
      WHERE pr.company_odoo_id = $1
        AND pr.producer_partner_id = ''
