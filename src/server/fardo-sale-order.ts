@@ -20,6 +20,7 @@ export async function materializeFardoSale(input: {
     fieldKey: 'customer',
     raw: input.customerRaw,
     companyOdooId: input.companyOdooId,
+    companyOdooVendors: true,
   });
   if (!items?.length || isUnusableQuestionnaireAnswer(customer.value || '')) {
     console.warn(`forms-bot: ciclo ${input.cycleId} sem cliente ou sem fardo para vender`);

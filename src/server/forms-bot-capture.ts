@@ -37,7 +37,7 @@ import {
   parseQtyProductChunks,
   unmarkNewValue,
 } from './forms-bot-fields.js';
-import { listCatalogOptionsForField, unknownLineProducts } from './forms-bot-match.js';
+import { fardoSaleListsCompanyVendors, listCatalogOptionsForField, unknownLineProducts } from './forms-bot-match.js';
 import { isFormKind } from './forms-fields.js';
 import {
   CONFIRM_CORRECTION_REPLY,
@@ -487,6 +487,7 @@ async function tryExplicitPartnerSwitch(input: {
     kind,
     fieldKey,
     String(input.questionnaire.companyOdooId || '').trim() || '1',
+    { companyOdooVendors: fardoSaleListsCompanyVendors(input.questionnaire.questions) },
   );
   const chosen = options[Number(match[2]) - 1]?.value;
   if (!chosen) return null;

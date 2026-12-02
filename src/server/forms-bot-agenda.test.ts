@@ -4,11 +4,13 @@ import {
   buildFormsBotAgendaItems,
   compareFormsBotAgendaItems,
   formatFormsBotAgendaOffer,
+  formsBotDisplayName,
   looksLikeFormsBotAgendaMeta,
   outboundOffersFormsAgenda,
   parseFormsBotAgendaIntent,
   pickPrimaryFormsBotAgendaItem,
   remainingFormsBotAgendaItems,
+  sortFormsBotAgenda,
   type FormsBotAgendaItem,
 } from './forms-bot-agenda.js';
 import type { ActiveCycleContext } from './questionnaire-cycles.js';
@@ -27,7 +29,7 @@ const questions: QuestionnaireQuestion[] = [
 
 function item(partial: {
   id: string;
-  kind: 'purchase' | 'sale' | 'product';
+  kind: 'purchase' | 'sale' | 'product' | 'production';
   name: string;
   sendTime: string;
   status?: FormsBotAgendaItem['status'];
@@ -82,6 +84,41 @@ function item(partial: {
     context,
   };
 }
+
+test('continuação usa o nome e a ordem do menu principal', () => {
+  assert.equal(
+    formsBotDisplayName({ name: '[Forms] Prensagem · Entrega de Fardos', formKind: 'production' }),
+    'Entrega de Fardos',
+  );
+  assert.equal(
+    formsBotDisplayName({ name: '[Forms] Entrega · Venda de Fardos', formKind: 'sale' }),
+    'Venda de Fardos',
+  );
+  assert.equal(
+    formsBotDisplayName({ name: '[Forms] Recebimento · Recebimento de Materiais', formKind: 'purchase' }),
+    'Recebimento de Materiais',
+  );
+  const sorted = sortFormsBotAgenda(
+    [
+      item({ id: 'v', kind: 'sale', name: 'Venda de Fardos', sendTime: '17:00' }),
+      item({ id: 'e', kind: 'production', name: 'Entrega de Fardos', sendTime: '17:00' }),
+      item({ id: 'r', kind: 'purchase', name: 'Recebimento de Materiais', sendTime: '17:00' }),
+      item({ id: 'c', kind: 'production', name: 'Converter BAGS para Fardos', sendTime: '17:00' }),
+      item({ id: 's', kind: 'product', name: 'Separação de Bags', sendTime: '17:00' }),
+    ],
+    15 * 60,
+  );
+  assert.deepEqual(
+    sorted.map((entry) => entry.label),
+    [
+      'Recebimento de Materiais',
+      'Separação de Bags',
+      'Converter BAGS para Fardos',
+      'Entrega de Fardos',
+      'Venda de Fardos',
+    ],
+  );
+});
 
 test('compareFormsBotAgendaItems prefere horário mais próximo e kind estável', () => {
   const compras = item({ id: '1', kind: 'purchase', name: 'Compras', sendTime: '08:00' });

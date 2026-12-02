@@ -462,6 +462,7 @@ async function resolveHeaderValues(input: {
   companyOdooId: string;
   defaults: Record<string, string>;
   answersByField: Record<string, string>;
+  companyOdooVendors?: boolean;
 }): Promise<Record<string, string>> {
   const header: Record<string, string> = { ...input.defaults };
   for (const [key, raw] of Object.entries(input.answersByField)) {
@@ -472,6 +473,7 @@ async function resolveHeaderValues(input: {
       fieldKey: key,
       raw,
       companyOdooId: input.companyOdooId,
+      companyOdooVendors: input.companyOdooVendors,
     });
     header[key] = resolved.value;
   }
@@ -627,6 +629,7 @@ export async function materializeFormsFromCycle(cycleId: string): Promise<FormDo
     companyOdooId,
     defaults,
     answersByField,
+    companyOdooVendors: isFardoDeliveryPreset(preset),
   });
   // Não cria Forms com fornecedor/cliente inválido (saudação, pedido de lista, etc.).
   if (kind === 'purchase' && isUnusableQuestionnaireAnswer(header.vendor || '')) {

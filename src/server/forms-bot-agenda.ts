@@ -1,6 +1,7 @@
+import { menuFormName } from './bot-menu-rules.js';
 import { getSetting, many, run, setSetting } from './db.js';
 import { minutesFromClock } from './clock.js';
-import { KIND_LABELS, isFormKind, type FormKind } from './forms-fields.js';
+import { isFormKind, type FormKind } from './forms-fields.js';
 import { runsOnWeekday } from './plans.js';
 import {
   getOrCreateCycle,
@@ -35,11 +36,12 @@ export type FormsBotAgendaIntent =
   | { action: 'decline_offer' }
   | { action: 'accept_offer' };
 
+/** Mesma ordem do menu principal: Recebimento, Separação, Prensagem, Entrega. */
 const KIND_ORDER: Record<FormKind, number> = {
   purchase: 0,
-  production: 1,
-  sale: 2,
-  product: 3,
+  product: 1,
+  production: 2,
+  sale: 3,
 };
 
 export function isFormsBotQuestionnaire(
@@ -50,15 +52,13 @@ export function isFormsBotQuestionnaire(
   return String(questionnaire.id || '').startsWith('forms-preset:');
 }
 
+/** Mesmo rótulo do menu principal: tira “[Forms]” e o prefixo da tela (“Prensagem · ”). */
 export function formsBotDisplayName(
   questionnaire: Pick<Questionnaire, 'name' | 'formKind'>,
 ): string {
-  const raw = String(questionnaire.name || '')
-    .replace(/^\[Forms\]\s*/i, '')
-    .trim();
-  if (raw) return raw;
   const kind = String(questionnaire.formKind || '').trim();
-  return isFormKind(kind) ? KIND_LABELS[kind] : 'Formulário';
+  const name = menuFormName(String(questionnaire.name || ''), kind);
+  return name || 'Formulário';
 }
 
 export function formsBotAgendaLabel(

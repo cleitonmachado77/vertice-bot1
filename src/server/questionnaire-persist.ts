@@ -5,7 +5,7 @@ import {
   isMarkedNewValue,
   markNewValue,
 } from './forms-bot-fields.js';
-import { resolveCatalogValue, unknownLineProducts } from './forms-bot-match.js';
+import { fardoSaleListsCompanyVendors, resolveCatalogValue, unknownLineProducts } from './forms-bot-match.js';
 import { isFormKind } from './forms-fields.js';
 import type { MediaUnderstanding } from './media-understand.js';
 import {
@@ -44,11 +44,13 @@ async function expandFormsCatalogAnswers(input: {
       out.push(item);
       continue;
     }
+    const companyVendors = fardoSaleListsCompanyVendors(input.questions);
     const resolved = await resolveCatalogValue({
       kind: kindRaw,
       fieldKey: field,
       raw: item.text,
       companyOdooId,
+      companyOdooVendors: companyVendors,
     });
     if (!resolved.matched && PARTNER_FIELDS.has(field)) {
       const asProduct = await resolveCatalogValue({

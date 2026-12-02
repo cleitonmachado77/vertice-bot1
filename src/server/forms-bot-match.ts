@@ -1,5 +1,10 @@
 import { many } from './db.js';
-import { FORMS_BOT_LINES_FIELD, isLinesMoreDoneAnswer, parseQtyProductChunks } from './forms-bot-fields.js';
+import {
+  FARDO_SALE_FIELD,
+  FORMS_BOT_LINES_FIELD,
+  isLinesMoreDoneAnswer,
+  parseQtyProductChunks,
+} from './forms-bot-fields.js';
 import { sqlPartnerVisibleInCompany, sqlVendorOwnedByCompany } from './forms-companies.js';
 import type { FormCatalogRef, FormField, FormKind } from './forms-fields.js';
 import { headerFieldsFor, lineFieldsFor } from './forms-fields.js';
@@ -65,14 +70,27 @@ export function isFormsCatalogField(field: FormField | undefined): boolean {
   return Boolean(field.catalog) || field.key === 'vendor' || field.key === 'customer' || field.key === 'product';
 }
 
+export type CatalogListScope = {
+  /** Venda de fardos: só fornecedores da empresa com id no Odoo. */
+  companyOdooVendors?: boolean;
+};
+
+/** A pergunta de fardo indica que o cliente da venda são os fornecedores da empresa no Odoo. */
+export function fardoSaleListsCompanyVendors(
+  questions: Array<{ export_field?: string }> | undefined,
+): boolean {
+  return (questions || []).some((question) => String(question.export_field || '').trim() === FARDO_SALE_FIELD);
+}
+
 export async function listCatalogOptionsForField(
   kind: FormKind,
   fieldKey: string,
   companyId: string,
+  scope: CatalogListScope = {},
 ): Promise<MatchCandidate[]> {
   const field = fieldByKey(kind, fieldKey);
   if (!field) return [];
-  return catalogOptions(kind, field, companyId);
+  return catalogOptions(kind, field, companyId, Boolean(scope.companyOdooVendors));
 }
 
 const CATALOG_CACHE_MS = 30_000;
@@ -82,11 +100,12 @@ async function catalogOptions(
   kind: FormKind,
   field: FormField,
   companyId: string,
+  companyOdooVendors = false,
 ): Promise<MatchCandidate[]> {
-  const cacheKey = `${kind}|${field.key}|${companyId}`;
+  const cacheKey = `${kind}|${field.key}|${companyId}|${companyOdooVendors ? 'odoo-vendors' : 'default'}`;
   const cached = catalogCache.get(cacheKey);
   if (cached && Date.now() - cached.at < CATALOG_CACHE_MS) return cached.items;
-  const items = await queryCatalogOptions(kind, field, companyId);
+  const items = await queryCatalogOptions(kind, field, companyId, companyOdooVendors);
   catalogCache.set(cacheKey, { at: Date.now(), items });
   return items;
 }
@@ -95,15 +114,18 @@ async function queryCatalogOptions(
   kind: FormKind,
   field: FormField,
   companyId: string,
+  companyOdooVendors = false,
 ): Promise<MatchCandidate[]> {
   if (field.key === 'vendor' || field.key === 'customer') {
-    const wantVendor = field.key === 'vendor';
+    const fardoCustomers = field.key === 'customer' && companyOdooVendors;
+    const wantVendor = field.key === 'vendor' || fardoCustomers;
     const scope = wantVendor
       ? sqlVendorOwnedByCompany('$1')
       : sqlPartnerVisibleInCompany('$1');
+    const odooOnly = fardoCustomers ? ` AND COALESCE(odoo_id, '') <> ''` : '';
     const rows = await many<{ name: string; is_customer: number; is_vendor: number }>(
       `SELECT name, is_customer, is_vendor FROM forms_partners
-       WHERE ${scope}
+       WHERE ${scope}${odooOnly}
        ORDER BY name ASC`,
       [companyId],
     );
@@ -167,6 +189,7 @@ export async function resolveCatalogValue(input: {
   fieldKey: string;
   raw: string;
   companyOdooId: string;
+  companyOdooVendors?: boolean;
 }): Promise<{ value: string; ambiguous?: MatchCandidate[]; matched: boolean }> {
   const raw = String(input.raw || '').trim();
   if (!raw) return { value: '', matched: false };
@@ -182,7 +205,7 @@ export async function resolveCatalogValue(input: {
     return { value: raw, matched: false };
   }
 
-  const options = await catalogOptions(input.kind, field, input.companyOdooId);
+  const options = await catalogOptions(input.kind, field, input.companyOdooId, Boolean(input.companyOdooVendors));
   // Resposta "3" após lista numerada → 3º item do catálogo.
   const indexMatch = raw.match(/^(\d{1,3})$/);
   if (indexMatch && options.length) {

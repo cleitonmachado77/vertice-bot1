@@ -1,4 +1,5 @@
 import {
+  fardoSaleListsCompanyVendors,
   formatAmbiguousOptions,
   isFormsCatalogField,
   listCatalogOptionsForField,
@@ -332,7 +333,9 @@ export async function tryFormsCatalogListReply(input: {
           ? PRODUCT_FIELD
           : VENDOR_FIELD);
     const kindForLookup: FormKind = kind || (field.key === 'customer' ? 'sale' : 'purchase');
-    const options = await listCatalogOptionsForField(kindForLookup, field.key, companyId);
+    const options = await listCatalogOptionsForField(kindForLookup, field.key, companyId, {
+      companyOdooVendors: fardoSaleListsCompanyVendors(input.questionnaire.questions),
+    });
     const atEnd = listed.cursor.offset + CATALOG_PAGE_SIZE >= options.length;
     const nextOffset = atEnd ? 0 : listed.cursor.offset + CATALOG_PAGE_SIZE;
     return formatCatalogListPage(field, options, nextOffset);
@@ -346,7 +349,9 @@ export async function tryFormsCatalogListReply(input: {
       : undefined);
   if (!field) return null;
   const kindForLookup: FormKind = kind || (field.key === 'customer' ? 'sale' : 'purchase');
-  const options = await listCatalogOptionsForField(kindForLookup, field.key, companyId);
+  const options = await listCatalogOptionsForField(kindForLookup, field.key, companyId, {
+    companyOdooVendors: fardoSaleListsCompanyVendors(input.questionnaire.questions),
+  });
   return formatListReply(field, options, 0);
 }
 
@@ -440,6 +445,7 @@ export async function tryResolveCatalogIndexAnswer(input: {
     fieldKey,
     raw: indexRaw,
     companyOdooId: companyId,
+    companyOdooVendors: fardoSaleListsCompanyVendors(input.questionnaire.questions),
   });
   if (!resolved.matched || !resolved.value) return null;
   return { questionId: question.id, value: resolved.value, fieldKey };
@@ -483,7 +489,9 @@ export async function buildFormsBotGuidedPrompt(input: {
   const firstCatalog = catalogFields[0];
 
   if (firstCatalog && kind) {
-    const options = await listCatalogOptionsForField(kind, firstCatalog.key, companyId);
+    const options = await listCatalogOptionsForField(kind, firstCatalog.key, companyId, {
+      companyOdooVendors: fardoSaleListsCompanyVendors(input.questionnaire.questions),
+    });
     const listBlock = formatCatalogListPage(firstCatalog, options, 0);
     const rest = questions.filter(
       (item) =>
@@ -530,7 +538,9 @@ export async function buildFormsCatalogBrief(
   const companyId = String(questionnaire.companyOdooId || '').trim() || '1';
   const lines: string[] = [];
   for (const field of fields) {
-    const options = await listCatalogOptionsForField(kind, field.key, companyId);
+    const options = await listCatalogOptionsForField(kind, field.key, companyId, {
+      companyOdooVendors: fardoSaleListsCompanyVendors(questionnaire.questions),
+    });
     if (!options.length) {
       lines.push(`- ${field.label} (${field.key}): (vazio — aceite nome digitado)`);
       continue;
