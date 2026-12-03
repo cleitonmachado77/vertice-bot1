@@ -499,15 +499,38 @@ body.agro-modal-open .sidebar {
 }
 
 .agro-dash-product {
-  display: flex;
-  flex-direction: column;
-  gap: 4px;
-  margin-right: 8px;
-  font-size: 0.75rem;
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  padding: 4px 4px 4px 14px;
+  margin: 0;
+  background: var(--card);
+  border: 1px solid var(--line);
+  border-radius: 999px;
+  box-shadow: var(--shadow);
   color: var(--muted);
+  font-size: 0.75rem;
+  font-weight: 600;
+  letter-spacing: 0.06em;
+  text-transform: uppercase;
 }
 
-.agro-dash-product select,
+.agro-dash-product select {
+  width: auto;
+  min-width: 140px;
+  max-width: 240px;
+  height: 32px;
+  margin: 0;
+  padding: 0 30px 0 12px;
+  border: 0;
+  border-radius: 999px;
+  background-color: var(--input-bg);
+  font-weight: 600;
+  font-size: 0.875rem;
+  letter-spacing: 0;
+  text-transform: none;
+}
+
 .agro-period select {
   min-width: 120px;
 }

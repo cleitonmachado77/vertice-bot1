@@ -1,4 +1,3 @@
-import { hubAgroDashboard } from './agro-dashboard.js';
 import { getSetting, many } from './db.js';
 import { json, route, type Ctx } from './http.js';
 import { requireAuth } from './auth.js';
@@ -7,6 +6,7 @@ import { listUomInfos, toKg, type UomInfo } from './forms-uom.js';
 import { odooConfigured, odooSearchRead } from './odoo-client.js';
 import { toOdooNumber } from './odoo-number.js';
 import { odooLabelPt } from './odoo-pt.js';
+import { rsuCategoryOf } from './rsu-categories.js';
 import { isAdm } from './users.js';
 
 type DocRow = {
@@ -27,6 +27,7 @@ type LoadedDoc = {
   status: string;
   lines: Record<string, string>[];
   created_at: string;
+  company_odoo_id?: string;
 };
 
 type SeriesPoint = { label: string; value: number };
@@ -101,8 +102,11 @@ function dayLabel(day: number): string {
   return String(day).padStart(2, '0');
 }
 
+const MONTH_LABELS = ['Jan', 'Fev', 'Mar', 'Abr', 'Mai', 'Jun', 'Jul', 'Ago', 'Set', 'Out', 'Nov', 'Dez'];
+
 function inPeriod(date: Date | null, year: number, month: number): date is Date {
   if (!date) return false;
+  if (month === 0) return date.getFullYear() === year;
   return date.getFullYear() === year && date.getMonth() + 1 === month;
 }
 
@@ -166,13 +170,16 @@ async function loadKind(kind: 'purchase' | 'sale' | 'production', companyOdooId?
     status: doc.status,
     lines: byDoc.get(doc.id) || [],
     created_at: doc.created_at,
+    company_odoo_id: doc.company_odoo_id,
   }));
 }
 
 /** Cartões de inventário da separação de bags (um por tipo lançado no estoque). */
-async function loadBagInventory(companyOdooId?: string): Promise<{ header: Record<string, string>; created_at: string }[]> {
+async function loadBagInventory(
+  companyOdooId?: string,
+): Promise<{ header: Record<string, string>; created_at: string; company_odoo_id?: string }[]> {
   const params: unknown[] = ['product'];
-  let sql = `SELECT header_json, created_at::text AS created_at
+  let sql = `SELECT header_json, created_at::text AS created_at, company_odoo_id
     FROM forms_documents
     WHERE kind = $1
       AND COALESCE(header_json::json->>'bag_type', '') <> ''
@@ -181,8 +188,12 @@ async function loadBagInventory(companyOdooId?: string): Promise<{ header: Recor
     params.push(companyOdooId);
     sql += ` AND COALESCE(NULLIF(company_odoo_id, ''), '1') = $2`;
   }
-  const rows = await many<{ header_json: string; created_at: string }>(sql, params);
-  return rows.map((row) => ({ header: parseJson(row.header_json), created_at: row.created_at }));
+  const rows = await many<{ header_json: string; created_at: string; company_odoo_id: string }>(sql, params);
+  return rows.map((row) => ({
+    header: parseJson(row.header_json),
+    created_at: row.created_at,
+    company_odoo_id: row.company_odoo_id,
+  }));
 }
 
 async function loadProducts(companyOdooId?: string): Promise<Record<string, string>[]> {
@@ -295,6 +306,7 @@ function kgOf(qty: number, uom: string, units: Units): number | null {
 class DailySeries {
   private readonly days: StackedDay[];
   private readonly products = new Set<string>();
+  private readonly allYear: boolean;
   total = 0;
 
   constructor(
@@ -302,17 +314,25 @@ class DailySeries {
     month: number,
     private readonly unit: string,
   ) {
-    this.days = Array.from({ length: daysInMonth(year, month) }, (_, i) => ({
-      day: i + 1,
-      label: dayLabel(i + 1),
-      total: 0,
-      byProduct: {},
-    }));
+    this.allYear = month === 0;
+    this.days = this.allYear
+      ? MONTH_LABELS.map((label, i) => ({
+          day: i + 1,
+          label,
+          total: 0,
+          byProduct: {},
+        }))
+      : Array.from({ length: daysInMonth(year, month) }, (_, i) => ({
+          day: i + 1,
+          label: dayLabel(i + 1),
+          total: 0,
+          byProduct: {},
+        }));
   }
 
   add(date: Date, value: number, product = ''): void {
     if (!value) return;
-    const slot = this.days[date.getDate() - 1];
+    const slot = this.days[this.allYear ? date.getMonth() : date.getDate() - 1];
     slot.total += value;
     if (product) {
       this.products.add(product);
@@ -370,10 +390,11 @@ function zonedCalendarDate(raw: string, timeZone: string): Date | null {
  * A prensagem de fardos baixa o saldo no Odoo e no gráfico de estoque, e não mexe neste número.
  */
 export function separationFromInventory(
-  docs: { header: Record<string, string>; created_at: string }[],
+  docs: { header: Record<string, string>; created_at: string; company_odoo_id?: string }[],
   year: number,
   month: number,
   timeZone = 'America/Sao_Paulo',
+  byCategory = false,
 ): DashboardSection {
   const series = new DailySeries(year, month, 'Bag');
   for (const doc of docs) {
@@ -384,15 +405,19 @@ export function separationFromInventory(
     const date = zonedCalendarDate(doc.created_at, timeZone);
     if (!inPeriod(date, year, month)) continue;
     const name = String(doc.header.bag_type_name || '').trim();
-    const label = name && name.toUpperCase() !== code.toUpperCase() ? `${code} ${name}` : code;
+    const label = byCategory
+      ? rsuCategoryOf({ code, name, companyOdooId: doc.company_odoo_id })
+      : name && name.toUpperCase() !== code.toUpperCase()
+        ? `${code} ${name}`
+        : code;
     series.add(date, qty, label);
   }
   return series.build(true);
 }
 
-/** Prensagem: produtos FARDO gerados na Fabricação, em kg. */
-function buildPressing(docs: LoadedDoc[], year: number, month: number, units: Units): DashboardSection {
-  const series = new DailySeries(year, month, 'kg');
+/** Prensagem: fardos gerados na Fabricação (contados em fardos, não em kg). */
+function buildPressing(docs: LoadedDoc[], year: number, month: number, byCategory = false): DashboardSection {
+  const series = new DailySeries(year, month, 'Fardo');
   for (const doc of docs) {
     if (!isPostedProduction(doc)) continue;
     const date = productionDate(doc);
@@ -400,8 +425,15 @@ function buildPressing(docs: LoadedDoc[], year: number, month: number, units: Un
     for (const line of doc.lines) {
       const product = String(line.product || '').trim();
       if (!isFardo(product)) continue;
-      const kg = kgOf(parseBrNumber(line.quantity), lineUom(line, units), units);
-      if (kg) series.add(date, kg, product);
+      const label = byCategory
+        ? rsuCategoryOf({
+            code: doc.header.bag_type,
+            name: doc.header.bag_type_name,
+            product,
+            companyOdooId: doc.company_odoo_id,
+          })
+        : product;
+      series.add(date, parseBrNumber(line.quantity), label);
     }
   }
   return series.build(true);
@@ -411,9 +443,9 @@ function saleDate(doc: LoadedDoc): Date | null {
   return parseDocDate(doc.header.order_date) || parseDocDate(doc.created_at);
 }
 
-/** Entrega: produtos FARDO em vendas confirmadas, em kg. */
-function buildDeliveries(docs: LoadedDoc[], year: number, month: number, units: Units): DashboardSection {
-  const series = new DailySeries(year, month, 'kg');
+/** Entrega: fardos em vendas confirmadas (contados em fardos, não em kg). */
+function buildDeliveries(docs: LoadedDoc[], year: number, month: number, byCategory = false): DashboardSection {
+  const series = new DailySeries(year, month, 'Fardo');
   for (const doc of docs) {
     if (!isConfirmedSale(doc)) continue;
     const date = saleDate(doc);
@@ -421,8 +453,15 @@ function buildDeliveries(docs: LoadedDoc[], year: number, month: number, units: 
     for (const line of doc.lines) {
       const product = String(line.product || '').trim();
       if (!isFardo(product)) continue;
-      const kg = kgOf(parseBrNumber(line.quantity), lineUom(line, units), units);
-      if (kg) series.add(date, kg, product);
+      const label = byCategory
+        ? rsuCategoryOf({
+            code: doc.header.bag_type,
+            name: doc.header.bag_type_name,
+            product,
+            companyOdooId: doc.company_odoo_id,
+          })
+        : product;
+      series.add(date, parseBrNumber(line.quantity), label);
     }
   }
   return series.build(true);
@@ -448,26 +487,26 @@ export async function hubDashboardPayload(input: {
   companyOdooId?: string;
 }) {
   const { year, month, companyOdooId } = input;
-  const [purchases, productions, sales, products, bags, uoms, agro] = await Promise.all([
+  const [purchases, productions, sales, products, bags, uoms] = await Promise.all([
     loadKind('purchase', companyOdooId),
     loadKind('production', companyOdooId),
     loadKind('sale', companyOdooId),
     loadProducts(companyOdooId),
     loadBagInventory(companyOdooId),
     listUomInfos(),
-    hubAgroDashboard(month, year, companyOdooId).catch(() => null),
   ]);
   const units: Units = { uoms, productUoms: productUomByName(products) };
+  const byCategory = !companyOdooId;
   return {
     year,
     month,
     scope: companyOdooId ? 'entity' : 'all',
     receipts: buildReceipts(purchases, year, month, units),
-    separation: separationFromInventory(bags, year, month, getSetting('timezone', 'America/Sao_Paulo')),
-    pressing: buildPressing(productions, year, month, units),
-    deliveries: buildDeliveries(sales, year, month, units),
+    separation: separationFromInventory(bags, year, month, getSetting('timezone', 'America/Sao_Paulo'), byCategory),
+    pressing: buildPressing(productions, year, month, byCategory),
+    deliveries: buildDeliveries(sales, year, month, byCategory),
     sales: buildSales(sales, year, month),
-    agro,
+    agro: null,
   };
 }
 
@@ -478,12 +517,13 @@ export function registerHubDashboardRoutes(): void {
 
     const now = new Date();
     const year = Number(ctx.query.get('year') || now.getFullYear());
-    const month = Number(ctx.query.get('month') || now.getMonth() + 1);
+    const monthParam = ctx.query.get('month');
+    const month = monthParam !== null && monthParam !== '' ? Number(monthParam) : now.getMonth() + 1;
     if (!Number.isFinite(year) || year < 2000 || year > 2100) {
       json(ctx.res, 400, { error: 'Ano inválido' });
       return;
     }
-    if (!Number.isFinite(month) || month < 1 || month > 12) {
+    if (!Number.isFinite(month) || month < 0 || month > 12) {
       json(ctx.res, 400, { error: 'Mês inválido' });
       return;
     }
@@ -511,13 +551,16 @@ export function registerHubDashboardRoutes(): void {
 type AuthUser = NonNullable<Awaited<ReturnType<typeof requireAuth>>>;
 
 /**
- * Dashboard do módulo RSU envia companyId e sempre filtra pela entidade.
- * Dashboard do WEB (sem companyId): ADM + Reciclarenda = todas; ADM + outra = filtra;
- * Gestor: só a empresa da conta.
+ * Dashboard do módulo RSU e WEB:
+ * - ADM na Reciclarenda (sem companyId ou companyId=1): unificado de todas as entidades.
+ * - ADM em outra entidade: filtrado pela entidade ativa.
+ * - Gestor: só a empresa da conta.
  */
 function companyScope(ctx: Ctx, user: AuthUser): string | undefined {
   const explicit = String(ctx.query.get('companyId') || '').trim();
-  if (explicit) return explicit;
+  if (explicit) {
+    return isAdm(user) && explicit === DEFAULT_COMPANY_ODOO_ID ? undefined : explicit;
+  }
   if (isAdm(user)) {
     const activeId = getActiveCompanyId();
     return activeId === DEFAULT_COMPANY_ODOO_ID ? undefined : activeId;

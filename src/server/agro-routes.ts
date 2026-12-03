@@ -60,7 +60,8 @@ export function registerAgroRoutes(): void {
     const user = await requireAuth(ctx);
     if (!user) return;
     try {
-      const month = Number(ctx.query.get('month') || 0);
+      const monthParam = ctx.query.get('month');
+      const month = monthParam !== null && monthParam !== '' ? Number(monthParam) : new Date().getMonth() + 1;
       const year = Number(ctx.query.get('year') || 0);
       const productId = String(ctx.query.get('productId') || '').trim();
       json(ctx.res, 200, await agroDashboard(companyIdOf(user), month, year, productId));

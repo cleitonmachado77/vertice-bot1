@@ -336,9 +336,9 @@ function navItems(appKey, me) {
         label: hub ? 'Dashboard' : 'Início',
         icon: hub ? 'dashboard' : 'apps',
       },
-      adm && { key: 'bot', href: '#/overview', label: 'Vértice Bot', icon: 'bot' },
       { key: 'forms', href: formsHomeHash(), label: 'Vértice RSU', icon: 'forms' },
       { key: 'agro', href: '#/agro/dashboard', label: 'Vértice Agro', icon: 'sprout' },
+      adm && { key: 'bot', href: '#/overview', label: 'Vértice Bot', icon: 'bot' },
       adm && { key: 'web-settings', href: '#/web/settings/usuarios', label: 'Configurações', icon: 'settings' },
     ].filter(Boolean);
   }
@@ -450,10 +450,6 @@ function buildChrome(appKey, me, active, title) {
       <div class="workspace">
         <header class="topbar">
           <button class="icon-btn nav-toggle" id="menu" type="button" aria-label="Abrir menu">${icon('menu')}</button>
-          <div class="topbar-title">
-            <span class="topbar-crumb">${escapeHtml(cfg.crumb)}</span>
-            <h2 class="page-title">${escapeHtml(title)}</h2>
-          </div>
           <div class="topbar-actions" id="topbar-actions">${topbarActionsHtml(me)}</div>
         </header>
         <main class="${cfg.mainClass}" id="${cfg.mainId}"></main>

@@ -11,6 +11,7 @@ export type AgroDashboardPayload = Awaited<ReturnType<typeof agroDashboard>>;
 function inPeriod(iso: string, month: number, year: number): boolean {
   if (!iso || iso.length < 7) return false;
   const y = Number(iso.slice(0, 4));
+  if (month === 0) return y === year;
   const m = Number(iso.slice(5, 7));
   return y === year && m === month;
 }
@@ -75,6 +76,7 @@ type ForecastTimelineRow = {
   qty: number;
   plantingId: string;
   harvestIndex: number;
+  companyName: string;
   propertyName: string;
   plotName: string;
   unit: string;
@@ -171,7 +173,7 @@ export async function agroDashboard(
 async function agroDashboardConsolidated(month: number, year: number, productId = '') {
   await ensureAgroSchema();
   const now = new Date();
-  const periodMonth = month >= 1 && month <= 12 ? month : now.getMonth() + 1;
+  const periodMonth = month >= 0 && month <= 12 ? month : now.getMonth() + 1;
   const periodYear = year >= 2000 && year <= 2100 ? year : now.getFullYear();
 
   const rows = await many<{ company_odoo_id: string }>(
@@ -278,17 +280,19 @@ async function agroDashboardCompany(
 ) {
   await ensureAgroSchema();
   const now = new Date();
-  const periodMonth = month >= 1 && month <= 12 ? month : now.getMonth() + 1;
+  const periodMonth = month >= 0 && month <= 12 ? month : now.getMonth() + 1;
   const periodYear = year >= 2000 && year <= 2100 ? year : now.getFullYear();
   const selectedProductId = String(productId || '').trim();
 
-  const [plantings, harvests, deliveries, costs, estimates] = await Promise.all([
+  const [plantings, harvests, deliveries, costs, estimates, companies] = await Promise.all([
     listPlantings(companyId),
     listHarvests(companyId),
     listDeliveries(companyId),
     listCosts(companyId),
     listPlantingEstimates(companyId),
+    listCompanies(),
   ]);
+  const companyName = companies.find((c) => c.id === companyId)?.name || '';
   const { siglaByProductId, salesPriceByProductId } = await loadProductMeta(
     plantings.map((item) => item.productId),
   );
@@ -384,6 +388,7 @@ estimatedQty += plantingEstimate;
       qty: Number(line.estimatedQty || 0),
       plantingId: line.plantingId,
       harvestIndex: line.harvestIndex,
+      companyName,
       propertyName: line.propertyName,
       plotName: line.plotName,
       unit: line.unit,
@@ -408,6 +413,7 @@ estimatedQty += plantingEstimate;
         qty: Number(item.forecastQty || 0),
         plantingId: item.id,
         harvestIndex: 1,
+        companyName,
         propertyName: item.propertyName,
         plotName: item.plotName,
         unit: item.unit,
@@ -502,6 +508,7 @@ estimatedQty += plantingEstimate;
           qty: Number(line.estimatedQty || 0),
           plantingId: line.plantingId,
           harvestIndex: line.harvestIndex,
+          companyName,
           propertyName: line.propertyName,
           plotName: line.plotName,
           unit: line.unit,
@@ -528,6 +535,7 @@ estimatedQty += plantingEstimate;
           qty: Number(item.forecastQty || 0),
           plantingId: item.id,
           harvestIndex: 1,
+          companyName,
           propertyName: item.propertyName,
           plotName: item.plotName,
           unit: item.unit,
@@ -622,7 +630,7 @@ export async function hubAgroDashboard(
 }> {
   await ensureAgroSchema();
   const now = new Date();
-  const periodMonth = month >= 1 && month <= 12 ? month : now.getMonth() + 1;
+  const periodMonth = month >= 0 && month <= 12 ? month : now.getMonth() + 1;
   const periodYear = year >= 2000 && year <= 2100 ? year : now.getFullYear();
 
   const companies = await listCompanies();

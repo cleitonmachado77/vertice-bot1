@@ -77,7 +77,7 @@ const SECTIONS = [
   {
     id: 'pressing',
     title: 'Prensagem',
-    chartTitle: 'Fardos produzidos por dia (kg), por produto',
+    chartTitle: 'Fardos produzidos por dia, por produto',
     totalLabel: 'Total prensado',
     statLabel: 'Fardos prensados',
     tone: 'violet',
@@ -89,7 +89,7 @@ const SECTIONS = [
   {
     id: 'deliveries',
     title: 'Entrega',
-    chartTitle: 'Fardos entregues por dia (kg), por produto',
+    chartTitle: 'Fardos entregues por dia, por produto',
     totalLabel: 'Total entregue',
     statLabel: 'Fardos entregues',
     tone: 'amber',
@@ -216,14 +216,18 @@ function yearOptions(selected) {
 }
 
 function monthOptions(selected) {
-  return MONTHS.map(
-    (label, index) =>
-      `<option value="${index + 1}"${index + 1 === selected ? ' selected' : ''}>${label}</option>`,
-  ).join('');
+  const all = `<option value="0"${selected === 0 ? ' selected' : ''}>Todos</option>`;
+  return (
+    all +
+    MONTHS.map(
+      (label, index) =>
+        `<option value="${index + 1}"${index + 1 === selected ? ' selected' : ''}>${label}</option>`,
+    ).join('')
+  );
 }
 
 export function renderPeriodPicker(period) {
-  const month = period?.month || new Date().getMonth() + 1;
+  const month = period?.month ?? new Date().getMonth() + 1;
   const year = period?.year || new Date().getFullYear();
   return `
     <div class="hub-period" role="group" aria-label="Período dos indicadores">
@@ -511,7 +515,6 @@ function paintBody(data, scope = 'hub') {
   if (!body) return;
   body.innerHTML =
     SECTIONS.map((def) => sectionHtml(def, data[def.id])).join('') +
-    agroBlockHtml(data.agro) +
     stockHtml();
   loadStock(body, scope).catch(() => {});
 }

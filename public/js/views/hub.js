@@ -1,4 +1,4 @@
-import { isHubDashboardAvailable } from '../company-switcher.js';
+import { isHubDashboardAvailable, isReciclarendaActive } from '../company-switcher.js';
 import { icon } from '../icons.js';
 import { availableModules } from '../modules.js';
 import { escapeHtml } from '../ui.js';
@@ -28,11 +28,11 @@ export async function renderHub(root, me = null) {
   renderHubHome(root, me);
 }
 
-/** Dashboard do módulo Vértice RSU, filtrado pela entidade ativa. */
+/** Dashboard do módulo Vértice RSU: unificado na Reciclarenda, filtrado nas demais entidades. */
 export async function renderRsuDashboard(root, me = null) {
   await renderDashboardView(root, {
     title: 'Indicadores RSU',
-    scope: 'entity',
+    scope: isReciclarendaActive() ? 'hub' : 'entity',
     me,
   });
 }

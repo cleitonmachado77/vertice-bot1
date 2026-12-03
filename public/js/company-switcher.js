@@ -26,15 +26,20 @@ export function getActiveCompanyId() {
   return String(data?.activeId || '').trim();
 }
 
-/** Dashboard consolidado do WEB só na Reciclarenda. */
-export function isHubDashboardAvailable() {
+/** Indica se a empresa ativa é a Reciclarenda (visão unificada nos dashboards). */
+export function isReciclarendaActive() {
   const id = getActiveCompanyId();
   return !id || id === DEFAULT_COMPANY_ODOO_ID;
 }
 
-/** Dashboard do módulo RSU só para entidade (não Reciclarenda). */
+/** Dashboard consolidado do WEB desativado (todas as entidades usam a página Início). */
+export function isHubDashboardAvailable() {
+  return false;
+}
+
+/** Dashboard do módulo RSU disponível para todas as entidades (incluindo Reciclarenda). */
 export function isRsuDashboardAvailable() {
-  return !isHubDashboardAvailable();
+  return true;
 }
 
 /** Entrada padrão do Vértice RSU conforme o perfil. */
@@ -180,17 +185,22 @@ function paintSwitcher(host, data, meta = {}) {
       ? 'Sem empresas'
       : displayCompanyName(active?.name || 'Selecionar');
 
+  const isReciclarenda = active?.id === DEFAULT_COMPANY_ODOO_ID;
+  const iconHtml = isReciclarenda
+    ? `<span class="company-switcher-icon is-logo" aria-hidden="true"><img src="/logo-reciclarenda.jpg" alt="" class="company-switcher-logo" /></span>`
+    : `<span class="company-switcher-icon" aria-hidden="true">
+          <svg viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" stroke-width="1.8">
+            <path d="M3 21h18M5 21V7l7-4 7 4v14M9 21v-6h6v6"/>
+          </svg>
+        </span>`;
+
   host.innerHTML = `
     <div class="company-switcher${pending ? ' is-pending' : ''}${switchable ? '' : ' is-locked'}" data-company-switcher>
       <button type="button" class="company-switcher-btn" data-company-toggle
         aria-haspopup="listbox" aria-expanded="false"
         ${pending || (!items.length && !error) || !switchable ? 'disabled' : ''}
         title="${escapeHtml(error || active?.name || 'Empresa')}">
-        <span class="company-switcher-icon" aria-hidden="true">
-          <svg viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" stroke-width="1.8">
-            <path d="M3 21h18M5 21V7l7-4 7 4v14M9 21v-6h6v6"/>
-          </svg>
-        </span>
+        ${iconHtml}
         <span class="company-switcher-text">
           <span class="company-switcher-kicker">${
             switchable && active?.id === '1' ? 'Todas' : switchable ? 'Empresa' : 'Sua empresa'

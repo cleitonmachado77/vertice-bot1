@@ -4,15 +4,6 @@ import { formsHomeHash } from './company-switcher.js';
 export function availableModules() {
   return [
     {
-      id: 'bot',
-      name: 'Vértice Bot',
-      description: 'Atendimento automatizado no WhatsApp, com passagem para humano',
-      href: '#/overview',
-      logo: '/logo-vertice-bot.png',
-      accent: 'bot',
-      available: true,
-    },
-    {
       id: 'forms',
       name: 'Vértice RSU',
       description: 'Recebimento, separação, prensagem, entrega e vendas integrados ao Odoo',
@@ -28,6 +19,15 @@ export function availableModules() {
       href: '#/agro/dashboard',
       logo: '/logo-vertice-agro.png',
       accent: 'agro',
+      available: true,
+    },
+    {
+      id: 'bot',
+      name: 'Vértice Bot',
+      description: 'Atendimento automatizado no WhatsApp, com passagem para humano',
+      href: '#/overview',
+      logo: '/logo-vertice-bot.png',
+      accent: 'bot',
       available: true,
     },
   ].filter((item) => item.available);

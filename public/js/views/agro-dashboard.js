@@ -105,14 +105,18 @@ function yearOptions(selected) {
 }
 
 function monthOptions(selected) {
-  return MONTHS.map(
-    (label, index) =>
-      `<option value="${index + 1}"${index + 1 === selected ? ' selected' : ''}>${label}</option>`,
-  ).join('');
+  const all = `<option value="0"${selected === 0 ? ' selected' : ''}>Todos</option>`;
+  return (
+    all +
+    MONTHS.map(
+      (label, index) =>
+        `<option value="${index + 1}"${index + 1 === selected ? ' selected' : ''}>${label}</option>`,
+    ).join('')
+  );
 }
 
 function periodPicker(period) {
-  const month = period?.month || new Date().getMonth() + 1;
+  const month = period?.month ?? new Date().getMonth() + 1;
   const year = period?.year || new Date().getFullYear();
   return `
     <div class="hub-period agro-period" role="group" aria-label="Período">
@@ -186,7 +190,7 @@ function renderForecastPanel(forecast) {
           <tr>
             <th>Data prevista</th>
             <th>Cultura</th>
-            <th>Colheita</th>
+            <th>Cooperativa</th>
             <th>Área</th>
             <th>Produtor</th>
             <th>Estimativa</th>
@@ -199,7 +203,7 @@ function renderForecastPanel(forecast) {
             <tr>
               <td><span class="agro-forecast-date">${escapeHtml(formatDay(row.date))}</span></td>
               <td>${escapeHtml(row.product || '—')}</td>
-              <td>#${escapeHtml(String(row.harvestIndex || 1))}</td>
+              <td>${escapeHtml(row.companyName || '—')}</td>
               <td>${escapeHtml(row.plotName || row.propertyName || '—')}</td>
               <td>${escapeHtml(row.producerName || '—')}${
                 row.producerPhone
@@ -469,7 +473,16 @@ function makeBar(Chart, canvas, labels, values, label, color = '#2e8b57', format
       scales: {
         x: {
           grid: { display: false },
-          ticks: { autoSkip: false, maxRotation: 0, minRotation: 0 },
+          ticks: {
+            autoSkip: false,
+            maxRotation: labels.length > 3 ? 35 : 0,
+            minRotation: labels.length > 3 ? 25 : 0,
+            font: { size: 11 },
+            callback(_value, index) {
+              const raw = String(labels[index] || '');
+              return raw.length > 14 ? `${raw.slice(0, 13)}…` : raw;
+            },
+          },
         },
         y: {
           beginAtZero: true,
@@ -574,8 +587,7 @@ function paintChartsSync(Chart, data) {
       forecastHint.textContent =
         'Por data prevista · plantios em aberto · todas as empresas (filtre por cultura)';
     } else {
-      forecastHint.textContent =
-        'Por data prevista · plantios em aberto (filtre por cultura no seletor)';
+      forecastHint.textContent = 'Por data prevista · plantios em aberto';
     }
   }
   if (forecastCanvas?.isConnected) {
@@ -641,6 +653,11 @@ function paintChartsSync(Chart, data) {
   }
 }
 
+function actionsHtml(data, productFilterValue) {
+  const showProduct = data.scope === 'all';
+  return `${showProduct ? productFilter(data.products, productFilterValue) : ''}${periodPicker(data.period)}`;
+}
+
 async function paint(root, data, productFilterValue = '', epoch = agroDashEpoch) {
   if (epoch !== agroDashEpoch) return;
 
@@ -653,7 +670,7 @@ async function paint(root, data, productFilterValue = '', epoch = agroDashEpoch)
     destroyCharts();
     const actions = root.querySelector('#agro-dash-actions') || root.querySelector('.forms-top-actions');
     if (actions) {
-      actions.innerHTML = `${productFilter(data.products, productFilterValue)}${periodPicker(data.period)}`;
+      actions.innerHTML = actionsHtml(data, productFilterValue);
     }
     const body = root.querySelector('#agro-body');
     if (!body) return;
@@ -667,7 +684,7 @@ async function paint(root, data, productFilterValue = '', epoch = agroDashEpoch)
   destroyCharts();
   const actions = root.querySelector('#agro-dash-actions') || root.querySelector('.forms-top-actions');
   if (actions) {
-    actions.innerHTML = `${productFilter(data.products, productFilterValue)}${periodPicker(data.period)}`;
+    actions.innerHTML = actionsHtml(data, productFilterValue);
   }
   const body = root.querySelector('#agro-body');
   if (!body) return;
