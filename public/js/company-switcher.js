@@ -170,6 +170,27 @@ function canSwitch(data, me) {
   return true;
 }
 
+/** Logos por empresa (Odoo res.company id). */
+const COMPANY_LOGOS = {
+  '1': '/logo-reciclarenda.jpg',
+  '2': '/company-logos/2.jpg',
+  '7': '/company-logos/7.jpg',
+  '10': '/company-logos/10.jpg',
+  '11': '/company-logos/11.png',
+  '15': '/company-logos/15.jpg',
+  '20': '/company-logos/20.jpg',
+  '21': '/company-logos/21.jpg',
+  '22': '/company-logos/22.jpg',
+};
+
+function foldSearch(value) {
+  return String(value || '')
+    .toLowerCase()
+    .normalize('NFD')
+    .replace(/[\u0300-\u036f]/g, '')
+    .trim();
+}
+
 function paintSwitcher(host, data, meta = {}) {
   const me = meta.me || host._sessionMe || null;
   const switchable = canSwitch(data, me);
@@ -185,9 +206,9 @@ function paintSwitcher(host, data, meta = {}) {
       ? 'Sem empresas'
       : displayCompanyName(active?.name || 'Selecionar');
 
-  const isReciclarenda = active?.id === DEFAULT_COMPANY_ODOO_ID;
-  const iconHtml = isReciclarenda
-    ? `<span class="company-switcher-icon is-logo" aria-hidden="true"><img src="/logo-reciclarenda.jpg" alt="" class="company-switcher-logo" /></span>`
+  const logoUrl = COMPANY_LOGOS[String(active?.id || '')] || '';
+  const iconHtml = logoUrl
+    ? `<span class="company-switcher-icon is-logo" aria-hidden="true"><img src="${escapeHtml(logoUrl)}" alt="" class="company-switcher-logo" /></span>`
     : `<span class="company-switcher-icon" aria-hidden="true">
           <svg viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" stroke-width="1.8">
             <path d="M3 21h18M5 21V7l7-4 7 4v14M9 21v-6h6v6"/>
@@ -212,6 +233,10 @@ function paintSwitcher(host, data, meta = {}) {
       ${
         switchable
           ? `<div class="company-switcher-menu" hidden role="listbox">
+        <div class="company-switcher-search-wrap">
+          <input type="search" class="company-switcher-search" data-company-search
+            placeholder="Pesquisar cooperativa…" aria-label="Pesquisar cooperativa" autocomplete="off" />
+        </div>
         ${
           items.length
             ? items
@@ -219,6 +244,7 @@ function paintSwitcher(host, data, meta = {}) {
                   (item) => `
           <button type="button" class="company-switcher-option${item.id === active?.id ? ' is-active' : ''}"
             role="option" data-company-id="${escapeHtml(item.id)}" aria-selected="${item.id === active?.id}"
+            data-search-text="${escapeHtml(foldSearch(`${item.name} ${item.vat || ''}`))}"
             title="${escapeHtml(item.name)}">
             <strong>${escapeHtml(displayCompanyName(item.name))}</strong>
             <span>${escapeHtml([item.vat && `CNPJ ${item.vat}`, item.currency].filter(Boolean).join(' · ') || 'Odoo')}</span>
@@ -227,6 +253,7 @@ function paintSwitcher(host, data, meta = {}) {
                 .join('')
             : `<p class="company-switcher-empty-msg muted">${escapeHtml(error || 'Nenhuma empresa carregada')}</p>`
         }
+        <p class="company-switcher-empty-msg muted" data-company-no-match hidden>Nenhuma cooperativa encontrada</p>
         <button type="button" class="company-switcher-option company-switcher-sync" data-sync-companies>
           Atualizar lista do Odoo
         </button>
@@ -241,7 +268,22 @@ function paintSwitcher(host, data, meta = {}) {
 function bindSwitcher(host) {
   const toggle = host.querySelector('[data-company-toggle]');
   const menu = host.querySelector('.company-switcher-menu');
+  const search = host.querySelector('[data-company-search]');
+  const noMatch = host.querySelector('[data-company-no-match]');
+  const optionButtons = [...host.querySelectorAll('[data-company-id]')];
   if (!toggle || !menu) return;
+
+  const filterOptions = (query) => {
+    const q = foldSearch(query);
+    let visible = 0;
+    for (const btn of optionButtons) {
+      const hay = btn.getAttribute('data-search-text') || '';
+      const match = !q || hay.includes(q);
+      btn.hidden = !match;
+      if (match) visible += 1;
+    }
+    if (noMatch) noMatch.hidden = visible > 0 || !optionButtons.length;
+  };
 
   const close = () => {
     menu.hidden = true;
@@ -255,6 +297,11 @@ function bindSwitcher(host) {
     menu.hidden = !open;
     toggle.setAttribute('aria-expanded', open ? 'true' : 'false');
     if (open) {
+      if (search) {
+        search.value = '';
+        filterOptions('');
+        setTimeout(() => search.focus(), 0);
+      }
       const onDoc = () => close();
       setTimeout(() => document.addEventListener('click', onDoc, { once: true }), 0);
     }
@@ -262,7 +309,21 @@ function bindSwitcher(host) {
 
   menu.addEventListener('click', (event) => event.stopPropagation());
 
-  host.querySelectorAll('[data-company-id]').forEach((btn) => {
+  search?.addEventListener('input', () => filterOptions(search.value));
+  search?.addEventListener('keydown', (event) => {
+    if (event.key === 'Escape') {
+      close();
+      toggle.focus();
+      return;
+    }
+    if (event.key === 'Enter') {
+      event.preventDefault();
+      const first = optionButtons.find((btn) => !btn.hidden);
+      first?.click();
+    }
+  });
+
+  optionButtons.forEach((btn) => {
     btn.addEventListener('click', async () => {
       const id = btn.getAttribute('data-company-id');
       try {

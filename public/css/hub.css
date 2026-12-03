@@ -526,6 +526,27 @@
   object-fit: contain;
   display: block;
 }
+.company-switcher-search-wrap {
+  padding: 4px 4px 8px;
+  border-bottom: 1px solid var(--line);
+  margin-bottom: 4px;
+}
+.company-switcher-search {
+  width: 100%;
+  height: 34px;
+  padding: 0 10px;
+  border: 1px solid var(--line);
+  border-radius: 10px;
+  background: var(--input-bg);
+  color: var(--ink);
+  font: inherit;
+  font-size: 0.85rem;
+  box-sizing: border-box;
+}
+.company-switcher-search:focus {
+  outline: none;
+  border-color: var(--orange);
+}
 .company-switcher-text {
   display: flex;
   flex-direction: column;
