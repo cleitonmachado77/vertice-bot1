@@ -162,15 +162,21 @@ export async function agroDashboard(
   month: number,
   year: number,
   productId = '',
+  producerId = '',
 ) {
   const activeId = String(companyId || '').trim() || DEFAULT_COMPANY_ODOO_ID;
   if (activeId === DEFAULT_COMPANY_ODOO_ID) {
-    return agroDashboardConsolidated(month, year, productId);
+    return agroDashboardConsolidated(month, year, productId, producerId);
   }
-  return agroDashboardCompany(activeId, month, year, productId);
+  return agroDashboardCompany(activeId, month, year, productId, producerId);
 }
 
-async function agroDashboardConsolidated(month: number, year: number, productId = '') {
+async function agroDashboardConsolidated(
+  month: number,
+  year: number,
+  productId = '',
+  producerId = '',
+) {
   await ensureAgroSchema();
   const now = new Date();
   const periodMonth = month >= 0 && month <= 12 ? month : now.getMonth() + 1;
@@ -185,11 +191,11 @@ async function agroDashboardConsolidated(month: number, year: number, productId 
     companyIds.unshift(DEFAULT_COMPANY_ODOO_ID);
   }
   if (!companyIds.length) {
-    return agroDashboardCompany(DEFAULT_COMPANY_ODOO_ID, periodMonth, periodYear, productId);
+    return agroDashboardCompany(DEFAULT_COMPANY_ODOO_ID, periodMonth, periodYear, productId, producerId);
   }
 
   const parts = await Promise.all(
-    companyIds.map((id) => agroDashboardCompany(id, periodMonth, periodYear, productId)),
+    companyIds.map((id) => agroDashboardCompany(id, periodMonth, periodYear, productId, producerId)),
   );
   const first = parts[0];
   const summary = emptyAgroSummary();
@@ -203,6 +209,7 @@ async function agroDashboardConsolidated(month: number, year: number, productId 
   const revenueByArea = new Map<string, number>();
   const expenseByArea = new Map<string, number>();
   const products = new Map<string, { id: string; name: string; sigla: string; label: string }>();
+  const producers = new Map<string, { id: string; name: string }>();
   const timeline: ForecastTimelineRow[] = [];
 
   for (const dash of parts) {
@@ -226,6 +233,9 @@ async function agroDashboardConsolidated(month: number, year: number, productId 
     for (const product of dash.products || []) {
       if (!products.has(product.id)) products.set(product.id, product);
     }
+    for (const producer of dash.producers || []) {
+      if (!producers.has(producer.id)) producers.set(producer.id, producer);
+    }
     timeline.push(...(dash.forecast.timeline || []));
   }
 
@@ -238,7 +248,9 @@ async function agroDashboardConsolidated(month: number, year: number, productId 
     scope: 'all' as const,
     period: { month: periodMonth, year: periodYear },
     productId: String(productId || '').trim(),
+    producerId: String(producerId || '').trim(),
     products: [...products.values()].sort((a, b) => a.label.localeCompare(b.label, 'pt-BR')),
+    producers: [...producers.values()].sort((a, b) => a.name.localeCompare(b.name, 'pt-BR')),
     summary: {
       plantedAreaHa: Math.round(summary.plantedAreaHa * 1000) / 1000,
       estimatedQty: Math.round(summary.estimatedQty * 1000) / 1000,
@@ -277,12 +289,14 @@ async function agroDashboardCompany(
   month: number,
   year: number,
   productId = '',
+  producerId = '',
 ) {
   await ensureAgroSchema();
   const now = new Date();
   const periodMonth = month >= 0 && month <= 12 ? month : now.getMonth() + 1;
   const periodYear = year >= 2000 && year <= 2100 ? year : now.getFullYear();
   const selectedProductId = String(productId || '').trim();
+  const selectedProducerId = String(producerId || '').trim();
 
   const [plantings, harvests, deliveries, costs, estimates, companies] = await Promise.all([
     listPlantings(companyId),
@@ -298,24 +312,28 @@ async function agroDashboardCompany(
   );
 
   const matchProduct = (id: string) => !selectedProductId || id === selectedProductId;
+  const matchProducer = (id: string) => !selectedProducerId || id === selectedProducerId;
 
   const labelOf = (id: string, productName: string) =>
     productLabel(productName, siglaByProductId.get(id) || '');
 
   const plantingById = new Map(plantings.map((item) => [item.id, item]));
 
-  /** Talhões com plantio da cultura filtrada (custos / receita por área). */
-  const plotIdsForProduct = new Set(
-    plantings.filter((item) => matchProduct(item.productId)).map((item) => item.plotId).filter(Boolean),
+  /** Talhões com plantio da cultura/produtor filtrados (custos / receita por área). */
+  const plotIdsForFilter = new Set(
+    plantings
+      .filter((item) => matchProduct(item.productId) && matchProducer(item.producerId))
+      .map((item) => item.plotId)
+      .filter(Boolean),
   );
   const matchPlot = (plotId: string) =>
-    !selectedProductId || (plotId && plotIdsForProduct.has(plotId));
+    (!selectedProductId && !selectedProducerId) || (Boolean(plotId) && plotIdsForFilter.has(plotId));
 
   const avgPriceByProduct = new Map<string, { value: number; qty: number }>();
   for (const item of deliveries) {
     if (!inPeriod(item.deliveredOn, periodMonth, periodYear)) continue;
     const planting = plantingById.get(item.plantingId);
-    if (!matchProduct(planting?.productId || '')) continue;
+    if (!matchProduct(planting?.productId || '') || !matchProducer(planting?.producerId || '')) continue;
     const key = item.productName || item.plantingId;
     const bucket = avgPriceByProduct.get(key) || { value: 0, qty: 0 };
     bucket.value += Number(item.totalValue || 0);
@@ -351,7 +369,7 @@ async function agroDashboardCompany(
   }
 
   for (const item of plantings) {
-    if (!matchProduct(item.productId)) continue;
+    if (!matchProduct(item.productId) || !matchProducer(item.producerId)) continue;
     const label = labelOf(item.productId, item.productName);
     const plantingEstimate =
       estimateQtyByPlanting.get(item.id) ?? Number(item.forecastQty || 0);
@@ -378,9 +396,10 @@ estimatedQty += plantingEstimate;
   // Estimativa: só plantios em aberto, por data prevista de colheita.
   for (const line of estimates) {
     if (!matchProduct(line.productId)) continue;
+    const planting = plantingById.get(line.plantingId);
+    if (!matchProducer(line.producerId || planting?.producerId || '')) continue;
     if (!isActivePlanting(line.plantingStatus)) continue;
     if (!inPeriod(line.forecastOn, periodMonth, periodYear)) continue;
-    const planting = plantingById.get(line.plantingId);
     pushForecastRow({
       product: labelOf(line.productId, line.productName),
       productId: line.productId,
@@ -401,7 +420,7 @@ estimatedQty += plantingEstimate;
   // Fallback legado: plantio aberto com forecast_* sem linhas em agro_planting_estimates.
   if (!forecastTimeline.length) {
     for (const item of plantings) {
-      if (!matchProduct(item.productId)) continue;
+      if (!matchProduct(item.productId) || !matchProducer(item.producerId)) continue;
       if (!isActivePlanting(item.status)) continue;
       if (item.forecastQty == null || !item.forecastOn) continue;
       if (!inPeriod(item.forecastOn, periodMonth, periodYear)) continue;
@@ -417,7 +436,7 @@ estimatedQty += plantingEstimate;
         propertyName: item.propertyName,
         plotName: item.plotName,
         unit: item.unit,
-        producerId: '',
+        producerId: item.producerId || '',
         producerName: item.producerName || '',
         producerPhone: '',
       });
@@ -428,7 +447,7 @@ estimatedQty += plantingEstimate;
   for (const item of harvests) {
     if (!inPeriod(item.harvestedOn, periodMonth, periodYear)) continue;
     const planting = plantingById.get(item.plantingId);
-    if (!matchProduct(planting?.productId || '')) continue;
+    if (!matchProduct(planting?.productId || '') || !matchProducer(planting?.producerId || '')) continue;
     const qty = Number(item.quantity || 0);
     harvestedQty += qty;
     const label = labelOf(planting?.productId || '', item.productName);
@@ -443,7 +462,7 @@ estimatedQty += plantingEstimate;
   for (const item of deliveries) {
     if (!inPeriod(item.deliveredOn, periodMonth, periodYear)) continue;
     const planting = plantingById.get(item.plantingId);
-    if (!matchProduct(planting?.productId || '')) continue;
+    if (!matchProduct(planting?.productId || '') || !matchProducer(planting?.producerId || '')) continue;
     const qty = Number(item.quantity || 0);
     const value = Number(item.totalValue || 0);
     deliveredQty += qty;
@@ -473,16 +492,24 @@ estimatedQty += plantingEstimate;
     }))
     .sort((a, b) => b.revenue - a.revenue || a.label.localeCompare(b.label, 'pt-BR'));
 
-  // Filtro só com culturas que têm plantio nesta empresa (não o catálogo inteiro).
+  // Filtro só com culturas e produtores que têm plantio nesta empresa (não o catálogo inteiro).
   const productOptions = new Map<string, { id: string; name: string; sigla: string; label: string }>();
+  const producerOptions = new Map<string, { id: string; name: string }>();
   for (const item of plantings) {
-    if (!item.productId || productOptions.has(item.productId)) continue;
-    productOptions.set(item.productId, {
-      id: item.productId,
-      name: item.productName,
-      sigla: siglaByProductId.get(item.productId) || '',
-      label: labelOf(item.productId, item.productName),
-    });
+    if (item.productId && !productOptions.has(item.productId)) {
+      productOptions.set(item.productId, {
+        id: item.productId,
+        name: item.productName,
+        sigla: siglaByProductId.get(item.productId) || '',
+        label: labelOf(item.productId, item.productName),
+      });
+    }
+    if (item.producerId && !producerOptions.has(item.producerId)) {
+      producerOptions.set(item.producerId, {
+        id: item.producerId,
+        name: item.producerName || 'Produtor sem nome',
+      });
+    }
   }
 
   // Se o mês filtrado não tem previsão, oferece as próximas colheitas ativas.
@@ -495,6 +522,10 @@ estimatedQty += plantingEstimate;
     ].join('-');
     const fromEstimates = estimates
       .filter((line) => matchProduct(line.productId))
+      .filter((line) => {
+        const planting = plantingById.get(line.plantingId);
+        return matchProducer(line.producerId || planting?.producerId || '');
+      })
       .filter((line) => isActivePlanting(line.plantingStatus))
       .filter((line) => line.forecastOn >= today)
       .sort((a, b) => a.forecastOn.localeCompare(b.forecastOn))
@@ -522,7 +553,7 @@ estimatedQty += plantingEstimate;
       for (const line of fromEstimates) addMap(forecastByProduct, line.product, line.qty);
     } else {
       for (const item of plantings) {
-        if (!matchProduct(item.productId)) continue;
+        if (!matchProduct(item.productId) || !matchProducer(item.producerId)) continue;
         if (!isActivePlanting(item.status)) continue;
         if (!item.forecastOn || item.forecastQty == null) continue;
         if (item.forecastOn < today) continue;
@@ -539,7 +570,7 @@ estimatedQty += plantingEstimate;
           propertyName: item.propertyName,
           plotName: item.plotName,
           unit: item.unit,
-          producerId: '',
+          producerId: item.producerId || '',
           producerName: item.producerName || '',
           producerPhone: '',
         });
@@ -559,8 +590,12 @@ estimatedQty += plantingEstimate;
     scope: 'entity' as const,
     period: { month: periodMonth, year: periodYear },
     productId: selectedProductId,
+    producerId: selectedProducerId,
     products: [...productOptions.values()].sort((a, b) =>
       a.label.localeCompare(b.label, 'pt-BR'),
+    ),
+    producers: [...producerOptions.values()].sort((a, b) =>
+      a.name.localeCompare(b.name, 'pt-BR'),
     ),
     summary: {
       plantedAreaHa: Math.round(plantedAreaHa * 1000) / 1000,

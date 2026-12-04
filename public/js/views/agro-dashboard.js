@@ -141,6 +141,21 @@ function productFilter(products, selected) {
     </label>`;
 }
 
+function producerFilter(producers, selected) {
+  return `
+    <label class="agro-dash-product">Produtor
+      <select id="agro-dash-producer" aria-label="Filtrar indicadores por produtor">
+        <option value="">Todos</option>
+        ${(producers || [])
+          .map(
+            (item) =>
+              `<option value="${escapeHtml(item.id)}"${item.id === selected ? ' selected' : ''}>${escapeHtml(item.name)}</option>`,
+          )
+          .join('')}
+      </select>
+    </label>`;
+}
+
 function sectionCard(id, title, hint = '', featuredOrEmpty = false, emptyFallback = 'Sem dados neste período') {
   const featured = featuredOrEmpty === true;
   const emptyText = typeof featuredOrEmpty === 'string' ? featuredOrEmpty : emptyFallback;
@@ -653,12 +668,17 @@ function paintChartsSync(Chart, data) {
   }
 }
 
-function actionsHtml(data, productFilterValue) {
-  const showProduct = data.scope === 'all';
-  return `${showProduct ? productFilter(data.products, productFilterValue) : ''}${periodPicker(data.period)}`;
+function actionsHtml(data, productFilterValue, producerFilterValue) {
+  return `${producerFilter(data.producers, producerFilterValue)}${productFilter(data.products, productFilterValue)}${periodPicker(data.period)}`;
 }
 
-async function paint(root, data, productFilterValue = '', epoch = agroDashEpoch) {
+async function paint(
+  root,
+  data,
+  productFilterValue = '',
+  producerFilterValue = '',
+  epoch = agroDashEpoch,
+) {
   if (epoch !== agroDashEpoch) return;
 
   // Chart.js ANTES de tocar no DOM: se a epoch mudar no await, não deixamos cards vazios.
@@ -670,7 +690,7 @@ async function paint(root, data, productFilterValue = '', epoch = agroDashEpoch)
     destroyCharts();
     const actions = root.querySelector('#agro-dash-actions') || root.querySelector('.forms-top-actions');
     if (actions) {
-      actions.innerHTML = actionsHtml(data, productFilterValue);
+      actions.innerHTML = actionsHtml(data, productFilterValue, producerFilterValue);
     }
     const body = root.querySelector('#agro-body');
     if (!body) return;
@@ -684,7 +704,7 @@ async function paint(root, data, productFilterValue = '', epoch = agroDashEpoch)
   destroyCharts();
   const actions = root.querySelector('#agro-dash-actions') || root.querySelector('.forms-top-actions');
   if (actions) {
-    actions.innerHTML = actionsHtml(data, productFilterValue);
+    actions.innerHTML = actionsHtml(data, productFilterValue, producerFilterValue);
   }
   const body = root.querySelector('#agro-body');
   if (!body) return;
@@ -727,13 +747,17 @@ export async function renderAgroDashboard(root) {
     month: now.getMonth() + 1,
     year: now.getFullYear(),
     product: '',
+    producer: '',
     companyId: '',
   };
   root._agroDashState = state;
 
   const load = async ({ resetProduct = false } = {}) => {
     const loadEpoch = (agroDashEpoch += 1);
-    if (resetProduct) state.product = '';
+    if (resetProduct) {
+      state.product = '';
+      state.producer = '';
+    }
     const targetBody = root.querySelector('#agro-body');
     if (targetBody) targetBody.innerHTML = `<p class="muted">Carregando indicadores…</p>`;
     const qs = new URLSearchParams({
@@ -741,10 +765,11 @@ export async function renderAgroDashboard(root) {
       year: String(state.year),
     });
     if (state.product) qs.set('productId', state.product);
+    if (state.producer) qs.set('producerId', state.producer);
     const [data] = await Promise.all([api(`/api/agro/dashboard?${qs}`), chartWarm]);
     if (loadEpoch !== agroDashEpoch) return;
     state.companyId = String(data.companyId || state.companyId || '');
-    await paint(root, data, state.product, loadEpoch);
+    await paint(root, data, state.product, state.producer, loadEpoch);
   };
   root._agroDashLoad = load;
 
@@ -774,6 +799,11 @@ export async function renderAgroDashboard(root) {
       }
       if (event.target?.id === 'agro-dash-product') {
         current.product = event.target.value;
+        load().catch(() => {});
+        return;
+      }
+      if (event.target?.id === 'agro-dash-producer') {
+        current.producer = event.target.value;
         load().catch(() => {});
       }
     });

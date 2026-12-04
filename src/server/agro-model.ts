@@ -49,6 +49,7 @@ export type AgroPlanting = {
   id: string;
   propertyId: string;
   propertyName: string;
+  producerId: string;
   producerPartnerId: string;
   producerName: string;
   plotId: string;
@@ -124,6 +125,7 @@ type PlantingRow = {
   id: string;
   property_id: string;
   property_name: string;
+  producer_id: string;
   producer_partner_id: string;
   producer_name: string;
   plot_id: string;
@@ -145,6 +147,7 @@ type PlantingRow = {
 
 const PLANTING_SQL = `
   SELECT p.id, p.property_id, pr.name AS property_name,
+    COALESCE(pr.producer_id, '') AS producer_id,
     COALESCE(pr.producer_partner_id, '') AS producer_partner_id, pr.producer_name,
     COALESCE(p.plot_id, '') AS plot_id, ${PLOT_LABEL_SQL} AS plot_name,
     p.product_id, p.product_name, p.unit, p.area_planned, p.planted_qty,
@@ -182,6 +185,7 @@ function mapPlanting(row: PlantingRow): AgroPlanting {
     id: row.id,
     propertyId: row.property_id,
     propertyName: row.property_name,
+    producerId: row.producer_id || '',
     producerPartnerId: row.producer_partner_id || '',
     producerName: row.producer_name || '',
     plotId: row.plot_id || '',

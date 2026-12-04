@@ -64,7 +64,8 @@ export function registerAgroRoutes(): void {
       const month = monthParam !== null && monthParam !== '' ? Number(monthParam) : new Date().getMonth() + 1;
       const year = Number(ctx.query.get('year') || 0);
       const productId = String(ctx.query.get('productId') || '').trim();
-      json(ctx.res, 200, await agroDashboard(companyIdOf(user), month, year, productId));
+      const producerId = String(ctx.query.get('producerId') || '').trim();
+      json(ctx.res, 200, await agroDashboard(companyIdOf(user), month, year, productId, producerId));
     } catch (error) {
       fail(ctx, error, 500);
     }
