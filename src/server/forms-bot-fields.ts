@@ -168,6 +168,8 @@ export function isUsableLinesMoreAnswer(text: string): boolean {
   const raw = String(text || '').trim();
   if (!raw) return false;
   if (isLinesMoreDoneAnswer(raw)) return true;
+  // Recebimento RSU: JSON [{ code, quantity }] também fecha “Mais materiais?”.
+  if (linesAnswerHasQuantity(raw) && raw.startsWith('[')) return true;
   return parseQtyProductChunks(raw).length > 0;
 }
 

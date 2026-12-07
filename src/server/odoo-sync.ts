@@ -16,7 +16,7 @@ import {
   type OdooStockProduct,
 } from './odoo-production.js';
 import { addBotStockCount } from './odoo-stock-count.js';
-import { ensureBagMaterials, fardoVariantRef } from './bag-materials.js';
+import { bagVariantRef, ensureBagMaterials, fardoVariantRef } from './bag-materials.js';
 import {
   findCategoryId,
   ensureIncomingPickingTypeId,
@@ -221,6 +221,13 @@ async function fardoVariantId(companyId: number, code: string): Promise<number> 
   if (!fardoVariantRef(companyId, code)) await ensureBagMaterials(companyId);
   const ref = fardoVariantRef(companyId, code);
   if (!ref) throw new Error(`Tipo ${code} não está no Fardo`);
+  return ref.variantId;
+}
+
+async function bagVariantId(companyId: number, code: string): Promise<number> {
+  if (!bagVariantRef(companyId, code)) await ensureBagMaterials(companyId);
+  const ref = bagVariantRef(companyId, code);
+  if (!ref) throw new Error(`Tipo ${code} não está no Bag`);
   return ref.variantId;
 }
 
@@ -587,18 +594,21 @@ async function buildPurchaseLines(
   const lines: unknown[] = [];
   for (const line of doc.lines) {
     const productName = line.values.product || '';
-    if (!productName.trim()) continue;
-    const productId = await findProductVariantId(
-      productName,
-      line.values.unit_price,
-      'purchase',
-      companyId,
-    );
+    const bagCode = String(line.values.bag_type || '').trim().toUpperCase();
+    if (!productName.trim() && !bagCode) continue;
+    const productId = bagCode
+      ? await bagVariantId(companyId, bagCode)
+      : await findProductVariantId(
+          productName,
+          line.values.unit_price,
+          'purchase',
+          companyId,
+        );
     const lineVals: Record<string, unknown> = {
       product_id: productId,
       product_qty: num(line.values.quantity, 1),
       price_unit: num(line.values.unit_price),
-      name: productName,
+      name: bagCode ? `Bag ${bagCode}` : productName,
     };
     const uomId = await lineUomIdForOdoo(productId, productName, line.values.uom || '');
     if (uomId > 0) lineVals.uom_id = uomId;

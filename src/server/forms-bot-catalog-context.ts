@@ -64,6 +64,8 @@ function catalogFieldsInQuestionnaire(
       if (fixedLinesProduct(question)) continue;
       // Fabricação: “PET 120 kg, papelão 300 kg” digitado; a lista de todos os produtos atrapalharia.
       if (kind === 'production') continue;
+      // Recebimento RSU: quantidade + sigla (não lista Bag/Fardo).
+      if (String(question.body || '').startsWith('Quantidade e sigla')) continue;
       const product = fieldByKey(kind, 'product');
       if (product && isFormsCatalogField(product) && !seen.has(product.key)) {
         seen.add(product.key);

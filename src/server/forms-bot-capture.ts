@@ -54,6 +54,7 @@ import { missingQuestions, type CycleAnswer } from './questionnaire-cycles.js';
 import type { ExtractedAnswer } from './questionnaire-extraction.js';
 import { defaultQuestionnaireReply } from './questionnaire-replies.js';
 import type { Questionnaire, QuestionnaireQuestion } from './questionnaires.js';
+import { captureRsuRecebimento } from './rsu-recebimento.js';
 
 export { describeLinesAnswer };
 export { buildFormsCatalogBrief as catalogContextBrief };
@@ -314,6 +315,8 @@ export async function tryFormsBotCapture(input: {
   if (entregaCapture) return entregaCapture;
   const saleCapture = await answerFardoSale(input);
   if (saleCapture) return saleCapture;
+  const rsuRecebimento = captureRsuRecebimento(input);
+  if (rsuRecebimento) return rsuRecebimento;
 
   const catalogListReply = await tryFormsCatalogListReply({
     inbound: input.inbound,

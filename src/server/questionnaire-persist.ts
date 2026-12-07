@@ -18,6 +18,7 @@ import {
 import type { ExtractedAnswer } from './questionnaire-extraction.js';
 import { isFullyAnswered } from './questionnaire-rules.js';
 import type { QuestionnaireQuestion } from './questionnaires.js';
+import { isBagCountsAnswerJson } from './rsu-recebimento.js';
 
 async function expandFormsCatalogAnswers(input: {
   questions: QuestionnaireQuestion[];
@@ -34,6 +35,11 @@ async function expandFormsCatalogAnswers(input: {
     const question = byId.get(item.questionId);
     const field = String(question?.export_field || '').trim();
     if (field === FORMS_BOT_LINES_FIELD || field === FORMS_BOT_LINES_MORE_FIELD) {
+      // Recebimento/Separação RSU: JSON qty+sigla já validado — nunca “produto novo”.
+      if (isBagCountsAnswerJson(item.text)) {
+        out.push(item);
+        continue;
+      }
       const unknown = item.confirmedNew
         ? []
         : await unknownLineProducts({ kind: kindRaw, field, text: item.text, companyOdooId });

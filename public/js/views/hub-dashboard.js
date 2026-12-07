@@ -61,6 +61,7 @@ const SECTIONS = [
     color: '#f88828',
     icon: 'truck',
     href: '#/forms/recebimento',
+    stacked: true,
   },
   {
     id: 'separation',
@@ -242,7 +243,8 @@ function statsCards(data = null) {
   return SECTIONS.map((def) => {
     const section = data?.[def.id] || {};
     const value = formatValue(section.unit, section.total);
-    return statCard({ label: def.statLabel, value, tone: def.tone, icon: def.icon, href: def.href, title: value, loading });
+    const label = def.id === 'receipts' ? receiptsStatLabel(section) : def.statLabel;
+    return statCard({ label, value, tone: def.tone, icon: def.icon, href: def.href, title: value, loading });
   }).join('');
 }
 
@@ -299,13 +301,32 @@ function separationChartTitle(section) {
   return 'Bags separadas no período, por tipo';
 }
 
+function receiptsChartTitle(section) {
+  if (String(section?.unit || '') === 'Bag') {
+    const days = (section?.dailyStacked || []).filter((day) => day.total > 0);
+    if (days.length === 1) return `Bags recebidas no dia ${days[0].label}, por tipo`;
+    return 'Bags recebidas no período, por tipo';
+  }
+  return 'KG recebidos por dia';
+}
+
+function receiptsTotalLabel(section) {
+  return String(section?.unit || '') === 'Bag' ? 'Total recebido (bags)' : 'Total recebido';
+}
+
 function sectionHtml(def, section) {
-  const title = def.id === 'separation' ? separationChartTitle(section) : def.chartTitle;
+  const title =
+    def.id === 'separation'
+      ? separationChartTitle(section)
+      : def.id === 'receipts'
+        ? receiptsChartTitle(section)
+        : def.chartTitle;
+  const totalLabel = def.id === 'receipts' ? receiptsTotalLabel(section) : def.totalLabel;
   return `
     <article class="card hub-dash-section tone-${def.tone}${def.wide ? ' hub-dash-wide' : ''}" data-section="${escapeHtml(def.id)}">
       <div class="hub-dash-section-head">
         <h3>${escapeHtml(def.title)}</h3>
-        <p class="hub-dash-total">${escapeHtml(def.totalLabel)} <strong>${escapeHtml(formatValue(section?.unit, section?.total))}</strong></p>
+        <p class="hub-dash-total">${escapeHtml(totalLabel)} <strong>${escapeHtml(formatValue(section?.unit, section?.total))}</strong></p>
       </div>
       <p class="hub-dash-chart-title">${escapeHtml(title)}</p>
       <div class="hub-dash-canvas-wrap">
@@ -619,6 +640,10 @@ function makeSeparationBar(Chart, canvas, section) {
     },
   });
   chartInstances.set(canvas.id, chart);
+}
+
+function receiptsStatLabel(section) {
+  return String(section?.unit || '') === 'Bag' ? 'Bags recebidas' : 'Recebido no período';
 }
 
 function makeBar(Chart, canvas, def, section) {

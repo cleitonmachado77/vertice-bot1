@@ -31,6 +31,12 @@ import { FARDO_SALE_QUESTION, isFardoDeliveryPreset } from './fardo-sale.js';
 import { materializeFardoSale } from './fardo-sale-order.js';
 import { planBotLines } from './forms-bot-lines.js';
 import {
+  isRsuRecebimentoPreset,
+  materializeRsuRecebimento,
+  RSU_RECEBIMENTO_LINES_QUESTION,
+  RSU_RECEBIMENTO_MORE_QUESTION,
+} from './rsu-recebimento.js';
+import {
   KIND_LABELS,
   documentTitle,
   headerFieldsFor,
@@ -159,6 +165,23 @@ export function buildFormsBotQuestions(preset: FormPreset): {
       questions.push({ body: 'Cliente?', expectedType: 'any', exportField: 'customer' });
     }
     questions.push({ body: FARDO_SALE_QUESTION, expectedType: 'any', exportField: FARDO_SALE_FIELD });
+    return { questions, defaultValues: {} };
+  }
+  if (isRsuRecebimentoPreset(preset)) {
+    const questions: { body: string; expectedType: string; exportField: string }[] = [];
+    if ((preset.visible.header || []).includes('vendor') && !String(preset.header.vendor || '').trim()) {
+      questions.push({ body: 'Fornecedor?', expectedType: 'any', exportField: 'vendor' });
+    }
+    questions.push({
+      body: RSU_RECEBIMENTO_LINES_QUESTION,
+      expectedType: 'any',
+      exportField: FORMS_BOT_LINES_FIELD,
+    });
+    questions.push({
+      body: RSU_RECEBIMENTO_MORE_QUESTION,
+      expectedType: 'any',
+      exportField: FORMS_BOT_LINES_MORE_FIELD,
+    });
     return { questions, defaultValues: {} };
   }
   const visibleHeader = new Set(preset.visible.header || []);
@@ -341,7 +364,8 @@ export async function syncFormsBotQuestionnaire(preset: FormPreset): Promise<Que
     isBagSeparationPreset(preset) ||
     isFardoProductionPreset(preset) ||
     isFardoEntregaPreset(preset) ||
-    isFardoDeliveryPreset(preset)
+    isFardoDeliveryPreset(preset) ||
+    isRsuRecebimentoPreset(preset)
   ) {
     const companyId = Number(preset.company_odoo_id || 0);
     if (companyId) {
@@ -609,6 +633,30 @@ export async function materializeFormsFromCycle(cycleId: string): Promise<FormDo
       companyOdooId,
       sourcePresetId: questionnaire.sourcePresetId,
       answer: String(qty?.answer_text || ''),
+    });
+  }
+  if (isRsuRecebimentoPreset(preset)) {
+    const byField: Record<string, string> = {};
+    for (const question of questionnaire.questions) {
+      const answer = answers.find((row) => row.question_id === question.id);
+      const text = String(answer?.answer_text || '').trim();
+      if (!text || isUnusableQuestionnaireAnswer(text)) continue;
+      byField[question.export_field || ''] = text;
+    }
+    const vendorResolved = await resolveCatalogValue({
+      kind: 'purchase',
+      fieldKey: 'vendor',
+      raw: byField.vendor || '',
+      companyOdooId,
+    });
+    return materializeRsuRecebimento({
+      cycleId,
+      companyOdooId,
+      sourcePresetId: questionnaire.sourcePresetId,
+      occurrenceDate: cycle.occurrence_date,
+      vendor: vendorResolved.value || byField.vendor || '',
+      linesAnswer: byField[FORMS_BOT_LINES_FIELD] || '',
+      moreAnswer: byField[FORMS_BOT_LINES_MORE_FIELD] || '',
     });
   }
   const answersByField: Record<string, string> = {};

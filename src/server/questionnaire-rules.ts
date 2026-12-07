@@ -10,6 +10,7 @@ import {
 import type { MediaUnderstanding } from './media-understand.js';
 import type { CycleAnswer } from './questionnaire-cycles.js';
 import type { QuestionnaireQuestion } from './questionnaires.js';
+import { isBagCountsAnswerJson } from './rsu-recebimento.js';
 
 export function foldText(value: string): string {
   return String(value || '')
@@ -197,7 +198,7 @@ export function isFullyAnswered(
 
 /** Resposta aproveitável para a pergunta (regra única para “faltantes” e “completo”). */
 export function isUsableAnswerForQuestion(
-  question: Pick<QuestionnaireQuestion, 'export_field'>,
+  question: Pick<QuestionnaireQuestion, 'export_field' | 'body'>,
   text: string,
 ): boolean {
   const raw = String(text || '').trim();
@@ -212,6 +213,10 @@ export function isUsableAnswerForQuestion(
   }
   // “SUCATA DE FERRO” sem quantidade ainda não fecha a linha.
   if (String(question.export_field || '').trim() === FORMS_BOT_LINES_FIELD) {
+    // Recebimento RSU: só qty+sigla (JSON com code) — nunca quantidade sozinha.
+    if (String(question.body || '').startsWith('Quantidade e sigla')) {
+      return isBagCountsAnswerJson(raw);
+    }
     return linesAnswerHasQuantity(raw);
   }
   return !isUnusableQuestionnaireAnswer(raw);

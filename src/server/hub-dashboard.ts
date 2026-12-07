@@ -352,8 +352,47 @@ class DailySeries {
   }
 }
 
-function buildReceipts(docs: LoadedDoc[], year: number, month: number, units: Units): DashboardSection {
-  const series = new DailySeries(year, month, 'kg');
+/** Linha de recebimento RSU: tem sigla/tipo de bag (ou produto Bag em unidade). */
+function isBagReceiptLine(line: Record<string, string>): boolean {
+  if (String(line.bag_type || '').trim()) return true;
+  const product = nameKey(line.product || '');
+  if (!product) return false;
+  const looksBag = product === 'bag' || /^\[.+\]\s*bag\b/.test(product) || /\bbag\b/.test(product);
+  if (!looksBag) return false;
+  const uom = nameKey(line.uom || '');
+  return !uom || !isKgUnit(uom);
+}
+
+function receiptBagLabel(
+  line: Record<string, string>,
+  companyOdooId: string | undefined,
+  byCategory: boolean,
+): string {
+  const code = String(line.bag_type || '').trim();
+  const name = String(line.bag_type_name || '').trim();
+  const product = String(line.product || '').trim() || 'Bag';
+  if (byCategory) {
+    return rsuCategoryOf({ code, name, product, companyOdooId });
+  }
+  if (code && name && name.toUpperCase() !== code.toUpperCase()) return `${code} ${name}`;
+  return code || product;
+}
+
+/**
+ * Recebimento RSU: bags por tipo (Unidade). Compras legadas em kg continuam em kg
+ * quando não há linha de bag no período.
+ */
+export function buildReceipts(
+  docs: LoadedDoc[],
+  year: number,
+  month: number,
+  units: Units,
+  byCategory = false,
+): DashboardSection {
+  const bagSeries = new DailySeries(year, month, 'Bag');
+  const kgSeries = new DailySeries(year, month, 'kg');
+  let hasBags = false;
+
   for (const doc of docs) {
     if (isCancelled(doc)) continue;
     const date =
@@ -362,11 +401,20 @@ function buildReceipts(docs: LoadedDoc[], year: number, month: number, units: Un
       parseDocDate(doc.created_at);
     if (!inPeriod(date, year, month)) continue;
     for (const line of doc.lines) {
-      const kg = kgOf(parseBrNumber(line.quantity), lineUom(line, units), units);
-      if (kg) series.add(date, kg);
+      const qty = parseBrNumber(line.quantity);
+      if (!qty) continue;
+      if (isBagReceiptLine(line)) {
+        bagSeries.add(date, qty, receiptBagLabel(line, doc.company_odoo_id, byCategory));
+        hasBags = true;
+        continue;
+      }
+      const kg = kgOf(qty, lineUom(line, units), units);
+      if (kg) kgSeries.add(date, kg);
     }
   }
-  return series.build(false);
+
+  if (hasBags) return bagSeries.build(true);
+  return kgSeries.build(false);
 }
 
 function productionDate(doc: LoadedDoc): Date | null {
@@ -501,7 +549,7 @@ export async function hubDashboardPayload(input: {
     year,
     month,
     scope: companyOdooId ? 'entity' : 'all',
-    receipts: buildReceipts(purchases, year, month, units),
+    receipts: buildReceipts(purchases, year, month, units, byCategory),
     separation: separationFromInventory(bags, year, month, getSetting('timezone', 'America/Sao_Paulo'), byCategory),
     pressing: buildPressing(productions, year, month, byCategory),
     deliveries: buildDeliveries(sales, year, month, byCategory),
