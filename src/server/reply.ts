@@ -3,12 +3,8 @@ import { understandInbound } from './media-understand.js';
 import {
   AUDIO_MISSED,
   OFFER_REPEAT_HINT,
-  dayChoicePrompt,
-  findYesterdayResume,
   readBotMode,
-  resumeYesterdayCycle,
   saveBotMode,
-  todayCollectionIsOpen,
 } from './conversation-mode.js';
 import { isMenuKeyword } from './bot-menu-rules.js';
 import { onlyOptionNumber } from './forms-bot-fields.js';
@@ -224,12 +220,10 @@ async function answerInboundTransaction(input: AnswerInboundInput): Promise<Agen
     const exclusive = await routeExclusiveMode({
       conversationId: input.conversationId,
       contactId,
-      contactName,
       today: clock.date,
       weekday: clock.weekday,
       minutes: clock.minutes,
       inbound: inboundText,
-      otherDay: otherDayIntent,
     });
     if (exclusive) {
       draft = {
@@ -686,12 +680,10 @@ async function pendingQuestionTrace(cycle: ActiveCycleContext | undefined) {
 async function routeExclusiveMode(input: {
   conversationId: string;
   contactId: string;
-  contactName: string;
   today: string;
   weekday: number;
   minutes: number;
   inbound: string;
-  otherDay: boolean;
 }): Promise<{ text: string; detail: string; completed: boolean; cycle?: ActiveCycleContext } | null> {
   let mode = await readBotMode(input.conversationId);
   if (mode?.kind === 'question' && mode.cycleId) {
@@ -706,31 +698,10 @@ async function routeExclusiveMode(input: {
     } else return null;
   }
   if (mode?.kind === 'menu') return null;
+  // Não oferecemos mais “retomar ontem / começar hoje”: segue o fluxo do dia.
   if (mode?.kind === 'day') {
-    const choice = onlyOptionNumber(input.inbound);
-    if (choice === '1' && mode.cycleId) {
-      const resumed = await resumeYesterdayCycle({
-        conversationId: input.conversationId,
-        cycleId: mode.cycleId,
-        today: input.today,
-        contactName: input.contactName,
-      });
-      return {
-        text: resumed.text,
-        detail: 'dia: retomou ontem',
-        completed: false,
-        cycle: resumed.cycle,
-      };
-    }
-    if (choice === '2') {
-      await saveBotMode(input.conversationId, { kind: 'menu', dayResolved: input.today });
-      return null;
-    }
-    return {
-      text: dayChoicePrompt(mode.names || []),
-      detail: 'dia: repetir escolha',
-      completed: false,
-    };
+    await saveBotMode(input.conversationId, { kind: 'menu', dayResolved: input.today });
+    return null;
   }
   if (mode?.kind === 'confirm' && mode.cycleId && mode.questionId && mode.value) {
     const [context] = await getCycleContextsByIds([mode.cycleId]);
@@ -791,25 +762,7 @@ async function routeExclusiveMode(input: {
       cycle: agenda.cycle,
     };
   }
-  if (!mode && !input.otherDay && modeDayUnresolved(mode, input.today)) {
-    const openToday = await todayCollectionIsOpen(input.contactId, input.today);
-    if (!openToday) {
-      const yesterday = await findYesterdayResume(input.contactId, input.today);
-      if (yesterday) {
-        await saveBotMode(input.conversationId, {
-          kind: 'day',
-          cycleId: yesterday.cycleId,
-          names: yesterday.names,
-        });
-        return { text: dayChoicePrompt(yesterday.names), detail: 'dia: escolha', completed: false };
-      }
-    }
-  }
   return null;
-}
-
-function modeDayUnresolved(mode: { dayResolved?: string } | undefined, today: string): boolean {
-  return mode?.dayResolved !== today;
 }
 
 async function syncBotMode(

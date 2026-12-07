@@ -1,13 +1,5 @@
-import { many, one, run } from './db.js';
-import { shiftIsoDate } from './questionnaire-dates.js';
-import { DAY_CLOSE_ERROR } from './questionnaire-day-close.js';
-import { missingPromptFor } from './forms-bot-capture.js';
+import { one, run } from './db.js';
 import { onlyOptionNumber, parseQtyProductChunks } from './forms-bot-fields.js';
-import {
-  getCycleContextsByIds,
-  setConversationCycleContext,
-  type ActiveCycleContext,
-} from './questionnaire-cycles.js';
 
 /** Um modo por conversa. Entrar num fecha o intérprete dos outros. */
 export type BotMode = {
@@ -59,15 +51,6 @@ export function looseConfirmPrompt(field: string, value: string): string {
             : 'quantidade';
   const article = label === 'quantidade' ? 'a' : 'o';
   return `Anotei ${article} ${label} como ${value}? Responda 1 para confirmar.`;
-}
-
-export function dayChoicePrompt(names: string[]): string {
-  const list =
-    names.length <= 1
-      ? `Ontem ficou pendente: ${names[0] || 'um formulário'}.`
-      : `Ontem ficaram pendentes: ${names.join(', ')}.`;
-  const resume = names.length <= 1 ? 'Retomar ontem' : `Retomar ${names[0]}`;
-  return [list, `1) ${resume}`, '2) Começar hoje', 'Digite o número da opção.'].join('\n');
 }
 
 export const AUDIO_MISSED =
@@ -124,88 +107,4 @@ async function clearMenuOpen(conversationId: string): Promise<void> {
      WHERE conversation_id = $1 AND shown_at <> ''`,
     [conversationId, new Date().toISOString()],
   );
-}
-
-export async function todayCollectionIsOpen(contactId: string, today: string): Promise<boolean> {
-  const row = await one<{ id: string }>(
-    `SELECT id FROM questionnaire_cycles
-     WHERE contact_id = $1 AND occurrence_date = $2 AND superseded_at = ''
-       AND status IN ('in_progress', 'notified', 'sending')
-     LIMIT 1`,
-    [contactId, today],
-  );
-  return Boolean(row);
-}
-
-export async function findYesterdayResume(
-  contactId: string,
-  today: string,
-): Promise<{ cycleId: string; names: string[] } | undefined> {
-  if (!contactId) return undefined;
-  const yesterday = shiftIsoDate(today, -1);
-  const rows = await one<{ id: string; name: string }>(
-    `SELECT cyc.id, q.name
-     FROM questionnaire_cycles cyc
-     JOIN questionnaires q ON q.id = cyc.questionnaire_id
-     WHERE cyc.contact_id = $1 AND cyc.occurrence_date = $2 AND cyc.superseded_at = ''
-       AND (
-         cyc.status IN ('open', 'notified', 'in_progress', 'sending')
-         OR (cyc.status = 'failed' AND cyc.error = $3)
-       )
-     ORDER BY cyc.updated_at DESC
-     LIMIT 1`,
-    [contactId, yesterday, DAY_CLOSE_ERROR],
-  );
-  if (!rows) return undefined;
-  const names = await listYesterdayNames(contactId, yesterday);
-  return { cycleId: rows.id, names: names.length ? names : [rows.name] };
-}
-
-async function listYesterdayNames(contactId: string, yesterday: string): Promise<string[]> {
-  const rows = await many<{ name: string }>(
-    `SELECT q.name
-     FROM questionnaire_cycles cyc
-     JOIN questionnaires q ON q.id = cyc.questionnaire_id
-     WHERE cyc.contact_id = $1 AND cyc.occurrence_date = $2 AND cyc.superseded_at = ''
-       AND (
-         cyc.status IN ('open', 'notified', 'in_progress', 'sending')
-         OR (cyc.status = 'failed' AND cyc.error = $3)
-       )
-     ORDER BY cyc.updated_at DESC`,
-    [contactId, yesterday, DAY_CLOSE_ERROR],
-  );
-  return rows.map((row) => String(row.name || '').replace(/^\[(Forms|Agro)\]\s*/i, '').trim()).filter(Boolean);
-}
-
-export async function resumeYesterdayCycle(input: {
-  conversationId: string;
-  cycleId: string;
-  today: string;
-  contactName: string;
-}): Promise<{ text: string; cycle?: ActiveCycleContext }> {
-  const stamp = new Date().toISOString();
-  await run(
-    `UPDATE questionnaire_cycles
-     SET status = 'in_progress', error = '', updated_at = $2
-     WHERE id = $1 AND status = 'failed'`,
-    [input.cycleId, stamp],
-  );
-  await setConversationCycleContext(input.conversationId, input.cycleId);
-  const [context] = await getCycleContextsByIds([input.cycleId]);
-  if (!context) {
-    await saveBotMode(input.conversationId, { kind: 'menu', dayResolved: input.today });
-    return { text: 'Não encontrei o formulário de ontem. Vamos começar o de hoje.' };
-  }
-  const questionId = context.missing[0]?.id || context.questionnaire.questions[0]?.id || '';
-  await saveBotMode(input.conversationId, {
-    kind: 'question',
-    cycleId: context.cycle.id,
-    questionId,
-    dayResolved: input.today,
-  });
-  const ask = await missingPromptFor(context.questionnaire, context.missing.length ? context.missing : context.questionnaire.questions, context.answers);
-  return {
-    cycle: context,
-    text: [`Certo, seguimos com o de ontem.`, ask].filter(Boolean).join('\n\n'),
-  };
 }
