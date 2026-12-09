@@ -183,7 +183,15 @@ export async function missingPromptFor(
   if (isAgroBotKind(questionnaire.formKind)) {
     const rejected = missing.find((question) => markedAnswerFor(question, answers));
     if (rejected) {
-      return agroSuggestionPrompt(questionnaire.companyOdooId, rejected, markedAnswerFor(rejected, answers));
+      const suggestion = await agroSuggestionPrompt(
+        questionnaire.companyOdooId,
+        rejected,
+        markedAnswerFor(rejected, answers),
+      );
+      const rest = missing
+        .filter((question) => question.id !== rejected.id && !markedAnswerFor(question, answers))
+        .map((question) => question.body);
+      return [suggestion, ...rest].join('\n');
     }
   }
   return missing.map((item, index) => `${index + 1}) ${item.body}`).join('\n');

@@ -32,6 +32,8 @@ test('normaliza padrões: tira prefixo e ignora questionário sem tipo Forms', (
   assert.equal(forms.length, 4);
   assert.equal(forms[0].name, 'Ademir - Compras');
   assert.equal(menuFormName('[Forms] Fabricação · Prensa', 'production'), 'Prensa');
+  assert.equal(menuFormName('[Agro] Entrega · Entrega Coara', 'agro_entrega'), 'Entrega');
+  assert.equal(menuFormName('[Agro] Colheita · Colheita Coara', 'agro_colheita'), 'Colheita');
 });
 
 test('menu principal lista o nome de cada padrão, sem a tela, + atendente', () => {

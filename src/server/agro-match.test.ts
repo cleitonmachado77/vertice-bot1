@@ -11,6 +11,9 @@ test('produto: sigla, nome parcial e sigla dentro da frase', () => {
   assert.equal(findCatalogProduct(CATALOG, 'abacaxi')?.id, '2');
   assert.equal(findCatalogProduct(CATALOG, 'CEN 100 kg')?.id, '3');
   assert.equal(findCatalogProduct(CATALOG, 'abacte'), undefined);
+  const lettuces = [product('4', 'ALC', 'ALFACE CRESPA'), product('5', 'ALL', 'ALFACE LISA')];
+  assert.equal(findCatalogProduct(lettuces, 'alface'), undefined);
+  assert.equal(findCatalogProduct(lettuces, 'crespa')?.id, '4');
 });
 
 const PRODUCTS = [

@@ -57,7 +57,7 @@ export async function syncAgroBotQuestionnaire(preset: AgroPreset): Promise<Ques
   const saved = await upsertQuestionnaire({
     id: questionnaireId,
     name: `[Agro] ${AGRO_BOT_LABELS[preset.kind]} · ${preset.name}`,
-    greeting: `Oi {{1}}! ${AGRO_BOT_LABELS[preset.kind]} — ${preset.name}`,
+    greeting: `Oi {{1}}! ${AGRO_BOT_LABELS[preset.kind]}`,
     frequency: preset.bot_frequency === 'weekly' ? 'weekly' : preset.bot_frequency,
     weekday: preset.bot_weekday,
     sendTime: preset.bot_send_time,

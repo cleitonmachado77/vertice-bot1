@@ -555,7 +555,7 @@ export async function draftQuestionnaireReply(input: {
     '- Conteúdo que responde às perguntas (direto ou por paráfrase) → related:true e preencha answers com o questionId certo.',
     '- Confirmar que quer continuar (ok, sim, pode, certo após convite) → related:true e apresente o questionário completo, numerado. NÃO use related:false só porque a mensagem é curta.',
     '- Pedir só uma pergunta (“qual é a terceira?”) → responda só essa, com o texto da pergunta.',
-    '- Responder várias perguntas numa mensagem só → salve TODAS em "answers" com o questionId correto.',
+    '- Responder várias perguntas numa mensagem só → salve TODAS em "answers" com o questionId correto. Uma frase falada vale: "entreguei 20 pés de alface hoje na escola" traz quantidade, produto, data e local.',
     '- Resposta parcial (ex.: 3 de 5) → salve o que veio em "answers", complete:false, e na reply peça com naturalidade SÓ o que ainda falta.',
     '- Se houver dias anteriores incompletos no contexto, avise o usuário de forma breve e conduza a coleta.',
     '- Conversa sem relação com o questionário (ex.: “oi”, horário comercial genérico, assunto outro) → related:false, reply:"", answers:[].',

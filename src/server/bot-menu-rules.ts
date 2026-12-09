@@ -124,6 +124,8 @@ const LEGACY_KIND_LABELS: Record<string, string[]> = {
 
 /** Nome do padrão sem o prefixo “[Forms] Recebimento · ”. */
 export function menuFormName(rawName: string, kind: string): string {
+  // No Agro o menu mostra só a aba (Entrega, Colheita), sem o nome do padrão.
+  if (isAgroBotKind(kind)) return menuKindLabel(kind);
   const withoutTag = String(rawName || '')
     .replace(/^\[(Forms|Agro)\]\s*/i, '')
     .trim();
@@ -279,7 +281,7 @@ export function buildFormMenu(form: MenuForm, cycles: MenuCycle[], parent: strin
   return {
     node: `form:${form.questionnaireId}`,
     parent,
-    title: `${kindLabel} · ${form.name}`,
+    title: form.name && form.name !== kindLabel ? `${kindLabel} · ${form.name}` : kindLabel,
     options: numbered(options),
   };
 }

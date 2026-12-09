@@ -171,6 +171,7 @@ export async function salvageExtractAnswers(input: {
             '{"answers":[{"questionId":"id-exato","text":"resposta","type":"text"}]}',
             'Use somente os questionId listados. Não invente.',
             'Só omita uma pergunta se a mensagem claramente não falar dela.',
+            'Uma frase pode responder várias de uma vez ("entreguei 20 pés de alface hoje na escola"): separe quantidade, produto, data e local. "hoje" continua "hoje".',
             ...rfqSeparationPromptLines(),
             'Perguntas pendentes:',
             ...input.missing.map((item, index) => {

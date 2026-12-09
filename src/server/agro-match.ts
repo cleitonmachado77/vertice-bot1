@@ -17,8 +17,9 @@ export function findCatalogProduct(products: AgroProduct[], raw: string): AgroPr
   );
   if (exact) return exact;
   if (needle.length >= 3) {
-    const byName = products.find((item) => fold(item.name).includes(needle));
-    if (byName) return byName;
+    const byName = products.filter((item) => fold(item.name).includes(needle));
+    // "abacaxi" acha um só; "alface" com vários cadastros não escolhe sozinho.
+    if (byName.length === 1) return byName[0];
   }
   // Sigla só como palavra inteira (“ABA 100 kg”); “abacaxi” não pode virar ABA.
   const words = new Set(needle.split(/[^a-z0-9]+/).filter(Boolean));

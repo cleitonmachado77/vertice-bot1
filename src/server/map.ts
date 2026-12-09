@@ -84,8 +84,15 @@ export function inboundContent(message: unknown): { kind: string; text: string; 
   const body = row.body && typeof row.body === 'object' ? (row.body as Record<string, unknown>) : {};
   const kind = classifyKind(String(row.type || 'text'));
   const text = messageText(message);
-  const mediaUrl = String(row.mediaUrl || row.url || body.url || body.link || body.mediaUrl || '');
+  const mediaUrl = mediaUrlOf(row, body);
   return { kind, text, mediaUrl, prompt: describeInbound(kind, text) };
+}
+
+function mediaUrlOf(row: Record<string, unknown>, body: Record<string, unknown>): string {
+  const nested = [row.media, body.media].find((item) => item && typeof item === 'object') as
+    | Record<string, unknown>
+    | undefined;
+  return String(nested?.url || row.mediaUrl || row.url || body.url || body.link || body.mediaUrl || '');
 }
 
 function classifyKind(type: string): string {

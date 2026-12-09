@@ -36,7 +36,11 @@ export function assertDateNotFuture(iso: string, todayIso: string, label = 'Data
 }
 
 function normalizeNumber(value: unknown): number {
-  const raw = String(value ?? '').trim().replace(/\s/g, '');
+  // "50 kg" ou "50kg" → 50. A unidade falada não impede o número.
+  const raw = String(value ?? '')
+    .trim()
+    .replace(/\s/g, '')
+    .replace(/[a-zA-ZÀ-ÿ].*$/, '');
   if (!raw) throw new Error('Informe um número');
   const normalized = raw.includes(',') ? raw.replace(/\./g, '').replace(',', '.') : raw;
   const parsed = Number(normalized);
