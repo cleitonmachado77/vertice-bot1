@@ -60,7 +60,9 @@ function renderHubHome(root, me = null) {
   stopHubDashboard();
   const isAdm = Boolean(me?.isAdm || me?.user?.role === 'adm');
   const name = me?.user?.name || String(me?.user?.email || '').split('@')[0];
-  const apps = availableModules().filter((mod) => isAdm || mod.id !== 'bot');
+  const apps = availableModules().map((mod) =>
+    mod.id === 'bot' && !isAdm ? { ...mod, href: '#/inbox' } : mod,
+  );
 
   root.innerHTML = `
     <div class="view-pane hub-view">

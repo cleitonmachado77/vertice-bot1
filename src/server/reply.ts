@@ -568,6 +568,7 @@ async function answerInboundTransaction(input: AnswerInboundInput): Promise<Agen
       cycle.questionnaire,
       cycle.missing.length ? cycle.missing : cycle.questionnaire.questions,
       cycle.answers,
+      cycle.cycle.contact_id,
     );
     draft = {
       text: ask || 'Pode repetir a resposta desta pergunta?',
@@ -724,6 +725,7 @@ async function routeExclusiveMode(input: {
           context.questionnaire,
           context.missing.length ? context.missing : context.questionnaire.questions,
           context.answers,
+          context.cycle.contact_id,
         )
       : 'Pode repetir a resposta?';
     if (context) {

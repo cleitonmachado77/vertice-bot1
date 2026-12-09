@@ -1,7 +1,9 @@
 import { json, route, type Ctx } from './http.js';
-import { hasSession } from './auth.js';
+import { requireAuth } from './auth.js';
+import { companyFilterOf, contactInCompany, resolveContactCompany } from './contact-scope.js';
 import { getContact, hideContact, type ContactRecord } from './store.js';
 import { createLocalContact } from './local-contact.js';
+import { isAdm, type PublicUser } from './users.js';
 import { getSetting } from './db.js';
 import { asList } from './map.js';
 import { NevoaError, listTemplates, sendWhatsappText } from './nevoa.js';
@@ -18,10 +20,12 @@ function isVisible(contact: ContactRecord | undefined): contact is ContactRecord
   return Boolean(contact) && Number(contact?.hidden) !== 1;
 }
 
-function requireUser(ctx: Ctx): boolean {
-  if (hasSession(ctx.req.headers.cookie)) return true;
-  json(ctx.res, 401, { error: 'Faça login' });
-  return false;
+function requireUser(ctx: Ctx): Promise<PublicUser | null> {
+  return requireAuth(ctx);
+}
+
+function canSee(contact: ContactRecord, user: PublicUser): boolean {
+  return contactInCompany(contact.company_odoo_id, companyFilterOf(user));
 }
 
 function body(ctx: Ctx): Record<string, unknown> {
@@ -51,7 +55,7 @@ function phoneE164(value: string): string {
 
 export function registerContactRoutes(): void {
   route('GET', '/api/templates', async (ctx) => {
-    if (!requireUser(ctx)) return;
+    if (!(await requireUser(ctx))) return;
     try {
       const all = asList(await listTemplates(getSetting('nevoa_channel_id'))).map((row) => ({
         id: String(row.id || ''),
@@ -75,13 +79,17 @@ export function registerContactRoutes(): void {
   });
 
   route('POST', '/api/contacts', async (ctx) => {
-    if (!requireUser(ctx)) return;
+    const user = await requireUser(ctx);
+    if (!user) return;
     try {
       const input = body(ctx);
+      const companyOdooId = await resolveContactCompany(user, text(input.companyOdooId));
       const contact = await createLocalContact({
         name: text(input.name).trim() || 'Sem nome',
         phone: phoneE164(text(input.phone)),
         email: text(input.email).trim(),
+        companyOdooId,
+        allowReassign: isAdm(user),
       });
       json(ctx.res, 200, {
         contact,
@@ -93,9 +101,10 @@ export function registerContactRoutes(): void {
   });
 
   route('DELETE', '/api/contacts/:id', async (ctx) => {
-    if (!requireUser(ctx)) return;
+    const user = await requireUser(ctx);
+    if (!user) return;
     const contact = await getContact(ctx.params.id);
-    if (!isVisible(contact)) {
+    if (!isVisible(contact) || !canSee(contact, user)) {
       json(ctx.res, 404, { error: 'Contato não encontrado' });
       return;
     }
@@ -104,9 +113,10 @@ export function registerContactRoutes(): void {
   });
 
   route('GET', '/api/contacts/:id', async (ctx) => {
-    if (!requireUser(ctx)) return;
+    const user = await requireUser(ctx);
+    if (!user) return;
     const contact = await getContact(ctx.params.id);
-    if (!isVisible(contact)) {
+    if (!isVisible(contact) || !canSee(contact, user)) {
       json(ctx.res, 404, { error: 'Contato não encontrado' });
       return;
     }
@@ -130,10 +140,11 @@ export function registerContactRoutes(): void {
   });
 
   route('POST', '/api/contacts/:id/send', async (ctx) => {
-    if (!requireUser(ctx)) return;
+    const user = await requireUser(ctx);
+    if (!user) return;
     const contact = await getContact(ctx.params.id);
     const message = text(body(ctx).text).trim();
-    if (!isVisible(contact)) {
+    if (!isVisible(contact) || !canSee(contact, user)) {
       json(ctx.res, 404, { error: 'Contato não encontrado' });
       return;
     }
@@ -168,7 +179,13 @@ export function registerContactRoutes(): void {
   });
 
   route('POST', '/api/contacts/:id/start', async (ctx) => {
-    if (!requireUser(ctx)) return;
+    const user = await requireUser(ctx);
+    if (!user) return;
+    const contact = await getContact(ctx.params.id);
+    if (!isVisible(contact) || !canSee(contact, user)) {
+      json(ctx.res, 404, { error: 'Contato não encontrado' });
+      return;
+    }
     try {
       const result = await sendFirstContactTemplate({
         contactId: ctx.params.id,
@@ -185,19 +202,24 @@ export function registerContactRoutes(): void {
   });
 
   route('PUT', '/api/contacts/:id', async (ctx) => {
-    if (!requireUser(ctx)) return;
+    const user = await requireUser(ctx);
+    if (!user) return;
     try {
       const current = await getContact(ctx.params.id);
-      if (!isVisible(current)) {
+      if (!isVisible(current) || !canSee(current, user)) {
         json(ctx.res, 404, { error: 'Contato não encontrado' });
         return;
       }
       const input = body(ctx);
+      const companyOdooId = isAdm(user)
+        ? await resolveContactCompany(user, text(input.companyOdooId) || current.company_odoo_id)
+        : undefined;
       await updateContactBasics(ctx.params.id, {
         name: text(input.name).trim(),
         phone: phoneE164(text(input.phone)),
         email: text(input.email).trim(),
         botEnabled: input.botEnabled !== false,
+        companyOdooId,
       });
       json(ctx.res, 200, { ok: true });
     } catch (error) {

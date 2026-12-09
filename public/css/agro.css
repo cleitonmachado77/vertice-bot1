@@ -135,6 +135,22 @@
   margin-top: 18px;
 }
 
+.agro-recipient-list {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  max-height: 220px;
+  margin: 0;
+  padding: 0;
+  border: 0;
+  overflow: auto;
+}
+
+.agro-recipient-list legend {
+  font-weight: 600;
+  margin-bottom: 4px;
+}
+
 .agro-preset-fields {
   display: flex;
   flex-direction: column;

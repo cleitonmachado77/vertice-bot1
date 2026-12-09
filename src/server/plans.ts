@@ -47,13 +47,22 @@ export async function listContactMessages(contactId: string): Promise<PlannedMes
 
 export async function updateContactBasics(
   contactId: string,
-  input: { name?: string; phone?: string; email?: string; botEnabled: boolean },
+  input: { name?: string; phone?: string; email?: string; botEnabled: boolean; companyOdooId?: string },
 ): Promise<void> {
   const found = await one<{ id: string }>('SELECT id FROM contacts WHERE id = $1', [contactId]);
   if (!found) throw new Error('Contato não encontrado');
   await run(
-    `UPDATE contacts SET name = $1, phone = COALESCE($2, phone), email = $3, bot_enabled = $4 WHERE id = $5`,
-    [input.name || '', input.phone || null, input.email ?? '', input.botEnabled ? 1 : 0, contactId],
+    `UPDATE contacts SET name = $1, phone = COALESCE($2, phone), email = $3, bot_enabled = $4,
+       company_odoo_id = COALESCE($5, company_odoo_id)
+     WHERE id = $6`,
+    [
+      input.name || '',
+      input.phone || null,
+      input.email ?? '',
+      input.botEnabled ? 1 : 0,
+      input.companyOdooId ?? null,
+      contactId,
+    ],
   );
   await run('UPDATE conversations SET contact_name = $1, contact_phone = COALESCE($2, contact_phone) WHERE contact_id = $3', [
     input.name || '',

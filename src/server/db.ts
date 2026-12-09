@@ -603,6 +603,8 @@ async function migrate(): Promise<void> {
   );
   await run(`ALTER TABLE conversations ADD COLUMN IF NOT EXISTS hidden INTEGER NOT NULL DEFAULT 0`);
   await run(`ALTER TABLE contacts ADD COLUMN IF NOT EXISTS hidden INTEGER NOT NULL DEFAULT 0`);
+  await run(`ALTER TABLE contacts ADD COLUMN IF NOT EXISTS company_odoo_id TEXT NOT NULL DEFAULT ''`);
+  await run(`CREATE INDEX IF NOT EXISTS idx_contacts_company ON contacts(company_odoo_id)`);
   await run(`CREATE INDEX IF NOT EXISTS idx_questionnaire_questions ON questionnaire_questions(questionnaire_id, sort_order)`);
   await run(
     `CREATE TABLE IF NOT EXISTS questionnaire_assignments (

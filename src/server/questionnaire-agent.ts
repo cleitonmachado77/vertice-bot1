@@ -128,7 +128,12 @@ export async function draftQuestionnaireReply(input: {
     }
     const missing = missingQuestions(questions, alreadySaved);
     const toAsk = missing.length ? missing : questions;
-    const ask = await missingPromptFor(input.context.questionnaire, toAsk, alreadySaved);
+    const ask = await missingPromptFor(
+      input.context.questionnaire,
+      toAsk,
+      alreadySaved,
+      input.context.cycle.contact_id,
+    );
     await rememberCyclePrompt(input.context.cycle.id, promptQuestionId(toAsk), 'agente: saudação');
     // “bom dia, posso sim” aceita o convite (template): já segue com a lista, sem passar pelo modelo.
     const acceptsInvite =
@@ -225,7 +230,12 @@ export async function draftQuestionnaireReply(input: {
       };
     }
     const nextPrompt = persisted.missing.length
-      ? await missingPromptFor(input.context.questionnaire, persisted.missing, persisted.answers)
+      ? await missingPromptFor(
+          input.context.questionnaire,
+          persisted.missing,
+          persisted.answers,
+          input.context.cycle.contact_id,
+        )
       : '';
     await rememberCyclePrompt(
       input.context.cycle.id,
@@ -650,6 +660,7 @@ export async function draftQuestionnaireReply(input: {
           missing: pendingMissing,
           media,
           contactName: input.contactName,
+          contactId: input.context.cycle.contact_id,
         });
         await rememberCyclePrompt(
           input.context.cycle.id,
@@ -667,6 +678,7 @@ export async function draftQuestionnaireReply(input: {
         input.context.questionnaire,
         pendingMissing.length ? pendingMissing : questions,
         alreadySaved,
+        input.context.cycle.contact_id,
       );
       await rememberCyclePrompt(
         input.context.cycle.id,
@@ -754,6 +766,7 @@ export async function draftQuestionnaireReply(input: {
         input.context.questionnaire,
         pendingMissing.length ? pendingMissing : questions,
         alreadySaved,
+        input.context.cycle.contact_id,
       );
       await rememberCyclePrompt(
         input.context.cycle.id,
@@ -791,6 +804,7 @@ export async function draftQuestionnaireReply(input: {
           missing,
           media,
           contactName: input.contactName,
+          contactId: input.context.cycle.contact_id,
         });
     if (!complete && persisted.pendingNew.length) {
       reply = await pendingReplyText(input.context, accepted, persisted);
@@ -922,7 +936,12 @@ async function pendingReplyText(
   persisted: { answers: CycleAnswer[]; missing: QuestionnaireQuestion[]; pendingNew: string[] },
 ): Promise<string> {
   const saved = acceptedSummary(accepted, persisted.pendingNew);
-  const prompt = await missingPromptFor(context.questionnaire, persisted.missing, persisted.answers);
+  const prompt = await missingPromptFor(
+    context.questionnaire,
+    persisted.missing,
+    persisted.answers,
+    context.cycle.contact_id,
+  );
   await rememberCyclePrompt(context.cycle.id, promptQuestionId(persisted.missing), 'agente: aguardando valor novo');
   return [saved ? `Anotei: ${saved}.` : '', prompt].filter(Boolean).join('\n\n').slice(0, 1500);
 }
@@ -942,7 +961,7 @@ async function formsBotQuestionsOverview(
     answers.filter((row) => !isMarkedNewValue(row.answer_text)),
   );
   const body = missing.length
-    ? await missingPromptFor(questionnaire, missing, answers)
+    ? await missingPromptFor(questionnaire, missing, answers, cycle.contact_id)
     : 'Já está tudo respondido. Se quiser corrigir algo, me diga o que mudar.';
   if (missing.length) {
     await rememberCyclePrompt(cycle.id, promptQuestionId(missing), 'agente: listagem de perguntas');

@@ -49,7 +49,7 @@ try {
     );
     console.log(`Contato existente atualizado: ${DIANA_NAME} (${phone})`);
   } else {
-    const created = await createLocalContact({ name: DIANA_NAME, phone, email: '' });
+    const created = await createLocalContact({ name: DIANA_NAME, phone, email: '', companyOdooId: COMPANY_ID });
     dianaId = created.id;
     console.log(`Contato criado: ${DIANA_NAME} (${phone}) id=${dianaId}`);
   }

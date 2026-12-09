@@ -1,10 +1,12 @@
 import { api } from '../api.js';
+import { entityFieldHtml, loadEntityChoices } from '../contact-entity.js';
 import { escapeHtml, toast, displayName, createPoll, panelLoading } from '../ui.js';
 import { getNavToken, isNavActive } from '../nav.js';
 
 const POLL_MS = 8000;
 let stopPoll = null;
 let listSig = '';
+let entityChoices = { isAdm: true, items: [], lockedId: '' };
 
 export function stopContacts() {
   if (stopPoll) stopPoll();
@@ -14,6 +16,8 @@ export function stopContacts() {
 
 export async function renderContacts(root, token = getNavToken()) {
   stopContacts();
+  entityChoices = await loadEntityChoices().catch(() => entityChoices);
+  if (!isNavActive(token)) return;
   root.innerHTML = `
     <div class="view-pane">
       <div class="top">
@@ -29,6 +33,7 @@ export async function renderContacts(root, token = getNavToken()) {
           <div><label>Nome</label><input name="name" required placeholder="Maria Souza" /></div>
           <div><label>Telefone</label><input name="phone" required placeholder="+5543999999999" /></div>
           <div><label>E-mail</label><input name="email" type="email" placeholder="maria@email.com" /></div>
+          <div>${entityFieldHtml(entityChoices)}</div>
           <button class="btn" type="submit">Cadastrar</button>
         </form>
         <div class="split-board-side">
@@ -49,7 +54,12 @@ export async function renderContacts(root, token = getNavToken()) {
     try {
       const created = await api('/api/contacts', {
         method: 'POST',
-        body: { name: form.get('name'), phone: form.get('phone'), email: form.get('email') },
+        body: {
+          name: form.get('name'),
+          phone: form.get('phone'),
+          email: form.get('email'),
+          companyOdooId: form.get('companyOdooId'),
+        },
       });
       const conversationId = created.conversationId;
       location.hash = conversationId
@@ -98,7 +108,9 @@ async function removeContact(id, token = getNavToken()) {
 
 function itemsSig(items) {
   return items
-    .map((item) => [item.id, item.name, item.phone, item.message_count, item.bot_enabled ? 1 : 0, item.blocked ? 1 : 0].join('\u001f'))
+    .map((item) =>
+      [item.id, item.name, item.phone, item.company_odoo_id, item.message_count, item.bot_enabled ? 1 : 0, item.blocked ? 1 : 0].join('\u001f'),
+    )
     .join('\n');
 }
 
@@ -115,7 +127,7 @@ function draw(items) {
             <strong>${escapeHtml(title)}</strong>
             <span class="pill ${item.bot_enabled ? '' : 'off'}">${item.bot_enabled ? 'Agente ligado' : 'Agente pausado'}</span>
           </div>
-          <p class="muted">${escapeHtml(item.phone)} · ${messages}${item.blocked ? ' · bloqueado no WhatsApp' : ''}</p>
+          <p class="muted">${escapeHtml(item.phone)}${item.company_name ? ` · ${escapeHtml(item.company_name)}` : ''} · ${messages}${item.blocked ? ' · bloqueado no WhatsApp' : ''}</p>
           <div class="row">
             <a class="btn" href="#/inbox/c/${encodeURIComponent(item.id)}">Conversar</a>
             <a class="btn-ghost" href="#/contacts/${encodeURIComponent(item.id)}">Configurar</a>

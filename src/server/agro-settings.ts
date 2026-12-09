@@ -2,6 +2,7 @@ import { randomUUID } from 'node:crypto';
 import { many, one, run } from './db.js';
 import { upsertPartner } from './forms-catalog.js';
 import { createLocalContact, findContactByPhone } from './local-contact.js';
+import { normalizeWhatsappPhone } from './phone.js';
 import { listDeliveryPoints, type AgroDeliveryPoint } from './agro-delivery-points.js';
 import { clip, plotLabel } from './agro-resolve.js';
 import { parseOptionalQuantity, parseQuantity } from './agro-rules.js';
@@ -48,6 +49,66 @@ function normalizeState(value: unknown): string {
   return state;
 }
 
+export function producerWhatsappPhone(raw: string): string {
+  const digits = String(raw || '').replace(/\D/g, '');
+  if (!digits) return '';
+  try {
+    return `+${normalizeWhatsappPhone(digits)}`;
+  } catch {
+    return '';
+  }
+}
+
+/** Contato do produtor na entidade. Não reaproveita número de outra entidade. */
+export async function contactForProducer(
+  companyId: string,
+  name: string,
+  phone: string,
+  currentContactId: string,
+): Promise<string> {
+  const wa = producerWhatsappPhone(phone);
+  if (currentContactId) {
+    const current = await one<{ id: string; company_odoo_id: string; hidden: number }>(
+      `SELECT id, COALESCE(company_odoo_id, '') AS company_odoo_id, hidden FROM contacts WHERE id = $1`,
+      [currentContactId],
+    );
+    if (current && Number(current.hidden) !== 1) {
+      if (current.company_odoo_id && current.company_odoo_id !== companyId) return '';
+      if (!current.company_odoo_id) {
+        await run(`UPDATE contacts SET company_odoo_id = $2, updated_at = NOW() WHERE id = $1`, [
+          current.id,
+          companyId,
+        ]);
+      }
+      return current.id;
+    }
+  }
+  if (!wa) return '';
+  const existing = await findContactByPhone(wa);
+  if (existing && Number(existing.hidden) !== 1) {
+    if (existing.company_odoo_id && existing.company_odoo_id !== companyId) return '';
+    await run(
+      `UPDATE contacts SET name = $2, phone = $3,
+         company_odoo_id = CASE WHEN company_odoo_id = '' THEN $4 ELSE company_odoo_id END,
+         updated_at = NOW()
+       WHERE id = $1`,
+      [existing.id, name, wa, companyId],
+    );
+    return existing.id;
+  }
+  try {
+    const created = await createLocalContact({
+      name,
+      phone: wa,
+      email: '',
+      companyOdooId: companyId,
+    });
+    return created.id;
+  } catch {
+    return '';
+  }
+}
+
 async function syncProducerLinks(
   companyId: string,
   name: string,
@@ -67,25 +128,9 @@ async function syncProducerLinks(
     }
   }
 
-  let contactId = currentContactId;
-  if (phone) {
-    const existing = await findContactByPhone(phone);
-    if (existing && Number(existing.hidden) !== 1) {
-      contactId = existing.id;
-      await run(`UPDATE contacts SET name = $2, updated_at = NOW() WHERE id = $1`, [
-        contactId,
-        name,
-      ]);
-    } else if (!contactId) {
-      const created = await createLocalContact({ name, phone, email: '' });
-      contactId = created.id;
-    } else {
-      await run(
-        `UPDATE contacts SET name = $2, phone = $3, updated_at = NOW() WHERE id = $1`,
-        [contactId, name, phone],
-      );
-    }
-  }
+  const contactId = phone
+    ? await contactForProducer(companyId, name, phone, currentContactId)
+    : currentContactId;
   return { partnerId, contactId };
 }
 

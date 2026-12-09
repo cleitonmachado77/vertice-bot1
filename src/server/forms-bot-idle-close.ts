@@ -221,7 +221,12 @@ async function applyIdleAction(input: {
   }
 
   if (action === 'remind-missing') {
-    const prompt = await missingPromptFor(context.questionnaire, context.missing, context.answers);
+    const prompt = await missingPromptFor(
+      context.questionnaire,
+      context.missing,
+      context.answers,
+      context.cycle.contact_id,
+    );
     const name = firstName(candidate.name || '');
     const text = [`${name ? `${name}, ainda` : 'Ainda'} falta para concluir o registro:`, prompt].join('\n\n');
     await send(input.reminderKey, text, 'forms-bot-missing-reminder');

@@ -283,6 +283,13 @@
   color: #fff;
   border-color: transparent;
 }
+.bubble:has(.bubble-audio) { min-width: 280px; }
+.bubble-audio {
+  display: block;
+  width: 260px;
+  max-width: 100%;
+  margin-top: 6px;
+}
 .bubble .who {
   font-size: 0.7rem;
   font-weight: 600;

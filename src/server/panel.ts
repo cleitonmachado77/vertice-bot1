@@ -23,7 +23,9 @@ import {
   listFormsReminderContacts,
 } from './forms-reminder.js';
 import { syncContactsAndConversations, syncConversationMessages } from './sync.js';
+import { companyFilterOf } from './contact-scope.js';
 import {
+  conversationInCompany,
   dashboardCounts,
   getConversation,
   listContacts,
@@ -51,6 +53,7 @@ import {
   listUsers,
   toPublicUser,
   updateUser,
+  type PublicUser,
   type UserRole,
 } from './users.js';
 import { DEFAULT_COMPANY_ODOO_ID, listCompanies, setActiveCompanyId } from './forms-companies.js';
@@ -58,6 +61,21 @@ import { env } from './env.js';
 
 async function requireUser(ctx: Ctx): Promise<boolean> {
   return Boolean(await requireAuth(ctx));
+}
+
+async function sessionUser(ctx: Ctx): Promise<PublicUser | null> {
+  return requireAuth(ctx);
+}
+
+async function visibleConversation(id: string, user: PublicUser) {
+  const conversation = await getConversation(id);
+  if (!conversation) return undefined;
+  const allowed = await conversationInCompany(
+    conversation.contact_id,
+    conversation.contact_phone,
+    companyFilterOf(user),
+  );
+  return allowed ? conversation : undefined;
 }
 
 function body(ctx: Ctx): Record<string, unknown> {
@@ -222,9 +240,11 @@ export function registerPanelRoutes(): void {
   });
 
   route('GET', '/api/overview', async (ctx) => {
-    if (!(await requireUser(ctx))) return;
+    const user = await sessionUser(ctx);
+    if (!user) return;
+    const companyId = companyFilterOf(user);
     json(ctx.res, 200, {
-      counts: await dashboardCounts(),
+      counts: await dashboardCounts(companyId),
       agent: {
         name: getSetting('agent_name'),
         active: getSetting('agent_active') === '1',
@@ -232,7 +252,7 @@ export function registerPanelRoutes(): void {
         model: getSetting('agent_model'),
       },
       channelId: getSetting('nevoa_channel_id'),
-      conversations: (await listConversations()).slice(0, 6),
+      conversations: (await listConversations(companyId)).slice(0, 6),
     });
   });
 
@@ -304,8 +324,9 @@ export function registerPanelRoutes(): void {
   });
 
   route('GET', '/api/contacts', async (ctx) => {
-    if (!(await requireUser(ctx))) return;
-    json(ctx.res, 200, { items: await listContacts(ctx.query.get('q') || '') });
+    const user = await sessionUser(ctx);
+    if (!user) return;
+    json(ctx.res, 200, { items: await listContacts(ctx.query.get('q') || '', companyFilterOf(user)) });
   });
 
   route('POST', '/api/sync', async (ctx) => {
@@ -314,13 +335,15 @@ export function registerPanelRoutes(): void {
   });
 
   route('GET', '/api/conversations', async (ctx) => {
-    if (!(await requireUser(ctx))) return;
-    json(ctx.res, 200, { items: await listConversations() });
+    const user = await sessionUser(ctx);
+    if (!user) return;
+    json(ctx.res, 200, { items: await listConversations(companyFilterOf(user)) });
   });
 
   route('DELETE', '/api/conversations/:id', async (ctx) => {
-    if (!(await requireUser(ctx))) return;
-    const conversation = await getConversation(ctx.params.id);
+    const user = await sessionUser(ctx);
+    if (!user) return;
+    const conversation = await visibleConversation(ctx.params.id, user);
     if (!conversation) {
       json(ctx.res, 404, { error: 'Conversa não encontrada' });
       return;
@@ -330,9 +353,10 @@ export function registerPanelRoutes(): void {
   });
 
   route('GET', '/api/conversations/:id/messages', async (ctx) => {
-    if (!(await requireUser(ctx))) return;
+    const user = await sessionUser(ctx);
+    if (!user) return;
     const pack = async () => {
-      const conversation = await getConversation(ctx.params.id);
+      const conversation = await visibleConversation(ctx.params.id, user);
       if (!conversation) return { items: [], conversation: null, session: null, templates: [], defaultTemplateId: '' };
       // Abrir a conversa limpa alerta de nova mensagem em modo humano.
       if (conversation.contact_id && Number(conversation.human_unread) === 1) {
@@ -351,7 +375,8 @@ export function registerPanelRoutes(): void {
     };
     if (ctx.query.get('refresh') === '1') {
       await guard(ctx, async () => {
-        await syncConversationMessages(ctx.params.id);
+        const conversation = await visibleConversation(ctx.params.id, user);
+        if (conversation) await syncConversationMessages(ctx.params.id);
         return pack();
       });
       return;
@@ -360,8 +385,9 @@ export function registerPanelRoutes(): void {
   });
 
   route('POST', '/api/conversations/:id/send', async (ctx) => {
-    if (!(await requireUser(ctx))) return;
-    const conversation = await getConversation(ctx.params.id);
+    const user = await sessionUser(ctx);
+    if (!user) return;
+    const conversation = await visibleConversation(ctx.params.id, user);
     const message = text(body(ctx).text).trim();
     if (!conversation) {
       json(ctx.res, 404, { error: 'Conversa não encontrada' });
@@ -395,8 +421,9 @@ export function registerPanelRoutes(): void {
   });
 
   route('POST', '/api/conversations/:id/template', async (ctx) => {
-    if (!(await requireUser(ctx))) return;
-    const conversation = await getConversation(ctx.params.id);
+    const user = await sessionUser(ctx);
+    if (!user) return;
+    const conversation = await visibleConversation(ctx.params.id, user);
     if (!conversation?.contact_id) {
       json(ctx.res, 404, { error: 'Conversa não encontrada' });
       return;
@@ -422,8 +449,9 @@ export function registerPanelRoutes(): void {
   });
 
   route('PUT', '/api/conversations/:id/handoff', async (ctx) => {
-    if (!(await requireUser(ctx))) return;
-    const conversation = await getConversation(ctx.params.id);
+    const user = await sessionUser(ctx);
+    if (!user) return;
+    const conversation = await visibleConversation(ctx.params.id, user);
     if (!conversation?.contact_id) {
       json(ctx.res, 404, { error: 'Conversa não encontrada' });
       return;

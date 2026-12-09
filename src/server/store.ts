@@ -1,3 +1,4 @@
+import { sqlConversationInCompany } from './contact-scope.js';
 import { unhideConversation } from './conversation-visibility.js';
 import { many, one, run } from './db.js';
 import { looksLikeHumanHandoff } from './human-handoff.js';
@@ -31,6 +32,8 @@ export type ContactRecord = {
   hidden: number;
   tags_json: string;
   roteiro_id: string;
+  company_odoo_id: string;
+  company_name: string;
   message_count: number;
   updated_at: string;
 };
@@ -112,10 +115,20 @@ export async function upsertContact(input: {
   );
 }
 
-export async function listContacts(search = ''): Promise<ContactRecord[]> {
+const contactCompanySql = `COALESCE(contacts.company_odoo_id, '') AS company_odoo_id,
+            COALESCE((SELECT name FROM forms_companies WHERE id = contacts.company_odoo_id), '') AS company_name`;
+
+export async function listContacts(search = '', companyId: string | null = null): Promise<ContactRecord[]> {
   const like = `%${search.trim()}%`;
+  const params: unknown[] = [like];
+  let scope = '';
+  if (companyId !== null) {
+    params.push(companyId);
+    scope = ` AND $${params.length} <> '' AND contacts.company_odoo_id = $${params.length}`;
+  }
   return many<ContactRecord>(
     `SELECT id, name, phone, email, notes, prompt, instructions, bot_enabled, human_handoff, blocked, hidden, tags_json, roteiro_id,
+            ${contactCompanySql},
             updated_at,
             (SELECT COUNT(*)::int
              FROM messages msg
@@ -130,15 +143,16 @@ export async function listContacts(search = ''): Promise<ContactRecord[]> {
                  )
                )) AS message_count
      FROM contacts
-     WHERE hidden = 0 AND (name ILIKE $1 OR phone ILIKE $1 OR notes ILIKE $1)
+     WHERE hidden = 0 AND (name ILIKE $1 OR phone ILIKE $1 OR notes ILIKE $1)${scope}
      ORDER BY updated_at DESC`,
-    [like],
+    params,
   );
 }
 
 export async function getContact(id: string): Promise<ContactRecord | undefined> {
   return one<ContactRecord>(
     `SELECT id, name, phone, email, notes, prompt, instructions, bot_enabled, human_handoff, blocked, hidden, tags_json, roteiro_id,
+            ${contactCompanySql},
             updated_at, 0 AS message_count
      FROM contacts WHERE id = $1`,
     [id],
@@ -283,7 +297,13 @@ export async function upsertConversation(input: {
 
 const personKey = `COALESCE(NULLIF(conversations.contact_id, ''), NULLIF(conversations.contact_phone, ''), conversations.id)`;
 
-export async function listConversations(): Promise<ConversationRecord[]> {
+export async function listConversations(companyId: string | null = null): Promise<ConversationRecord[]> {
+  const params: unknown[] = [];
+  let scope = '';
+  if (companyId !== null) {
+    params.push(companyId);
+    scope = ` AND ${sqlConversationInCompany('conversations', '$1')}`;
+  }
   const rows = await many<ConversationRecord>(
     `SELECT id, contact_id, contact_name, contact_phone, status, preview, last_message_at, channel_id,
             updated_at, human_handoff, awaiting_human, human_unread
@@ -297,10 +317,11 @@ export async function listConversations(): Promise<ConversationRecord[]> {
               COALESCE(contacts.human_unread, 0) AS human_unread
        FROM conversations
        LEFT JOIN contacts ON contacts.id = conversations.contact_id
-       WHERE conversations.hidden = 0
+       WHERE conversations.hidden = 0${scope}
        ORDER BY ${personKey}, conversations.last_message_at DESC
      ) people
      ORDER BY last_message_at DESC`,
+    params,
   );
   const named = await attachContactNames(rows);
   return syncHandoffFromPreviews(named);
@@ -422,6 +443,14 @@ export async function upsertMessage(input: {
   return false;
 }
 
+/** A URL assinada da Névoa fica no JSON da mensagem; a coluna media_url só passou a ser preenchida depois. */
+const mediaUrlSql = `COALESCE(
+  NULLIF(media_url, ''),
+  raw_json::jsonb #>> '{body,media,url}',
+  raw_json::jsonb #>> '{media,url}',
+  ''
+)`;
+
 const deliveryColumns = `
   COALESCE(raw_json::jsonb #>> '{delivery,status}', raw_json::jsonb ->> 'status', '') AS delivery_status,
   COALESCE(raw_json::jsonb #>> '{delivery,errors,0,code}', '') AS delivery_code`;
@@ -435,7 +464,7 @@ const samePerson = `
 
 export async function listMessages(conversationId: string): Promise<MessageRecord[]> {
   return many<MessageRecord>(
-    `SELECT id, conversation_id, direction, type, text, media_url, created_at, origin, ${deliveryColumns}
+    `SELECT id, conversation_id, direction, type, text, ${mediaUrlSql} AS media_url, created_at, origin, ${deliveryColumns}
      FROM messages WHERE conversation_id IN (${samePerson}) ORDER BY created_at ASC`,
     [conversationId],
   );
@@ -494,22 +523,56 @@ export async function listEvents(limit = 80) {
   );
 }
 
-export async function dashboardCounts() {
+export async function conversationInCompany(
+  contactId: string,
+  phone: string,
+  companyId: string | null,
+): Promise<boolean> {
+  if (companyId === null) return true;
+  if (!companyId) return false;
+  const row = await one<{ ok: number }>(
+    `SELECT 1 AS ok FROM contacts scoped
+     WHERE scoped.hidden = 0
+       AND scoped.company_odoo_id = $1
+       AND (
+         ($2 <> '' AND scoped.id = $2)
+         OR (
+           NOT EXISTS (SELECT 1 FROM contacts linked WHERE linked.id = $2)
+           AND $3 <> ''
+           AND regexp_replace(scoped.phone, '[^0-9]', '', 'g') <> ''
+           AND right(regexp_replace(scoped.phone, '[^0-9]', '', 'g'), 11)
+               = right(regexp_replace($3, '[^0-9]', '', 'g'), 11)
+         )
+       )
+     LIMIT 1`,
+    [companyId, contactId, phone],
+  );
+  return Boolean(row);
+}
+
+export async function dashboardCounts(companyId: string | null = null) {
+  const params = companyId === null ? [] : [companyId];
+  const contactScope = companyId === null ? '' : ` AND $1 <> '' AND company_odoo_id = $1`;
+  const conversationScope = companyId === null ? '' : ` AND ${sqlConversationInCompany('conversations', '$1')}`;
+  const messageScope = companyId === null ? '' : ` AND ${sqlConversationInCompany('conv', '$1')}`;
   const contacts = await one<{ total: number }>(
-    'SELECT COUNT(*)::int AS total FROM contacts WHERE hidden = 0',
+    `SELECT COUNT(*)::int AS total FROM contacts WHERE hidden = 0${contactScope}`,
+    params,
   );
   const conversations = await one<{ total: number }>(
     `SELECT COUNT(*)::int AS total FROM (
        SELECT DISTINCT COALESCE(NULLIF(contact_id, ''), NULLIF(contact_phone, ''), id) AS person
        FROM conversations
-       WHERE hidden = 0
+       WHERE hidden = 0${conversationScope}
      ) people`,
+    params,
   );
   const messages = await one<{ total: number }>(
     `SELECT COUNT(*)::int AS total
      FROM messages msg
      JOIN conversations conv ON conv.id = msg.conversation_id
-     WHERE conv.hidden = 0`,
+     WHERE conv.hidden = 0${messageScope}`,
+    params,
   );
   return {
     contacts: contacts?.total ?? 0,

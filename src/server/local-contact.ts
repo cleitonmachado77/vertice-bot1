@@ -10,13 +10,20 @@ export async function createLocalContact(input: {
   name: string;
   phone: string;
   email: string;
+  companyOdooId: string;
+  allowReassign?: boolean;
 }): Promise<ContactRecord> {
+  const companyOdooId = String(input.companyOdooId || '').trim();
+  if (!companyOdooId) throw new Error('Selecione a entidade do contato');
   const existing = await findContactByPhone(input.phone);
   if (existing) {
-    if (Number(existing.hidden) !== 1) throw new Error('Este número já está cadastrado');
+    const sameCompany = !existing.company_odoo_id || existing.company_odoo_id === companyOdooId;
+    if (Number(existing.hidden) !== 1 || (!sameCompany && !input.allowReassign)) {
+      throw new Error('Este número já está cadastrado');
+    }
     await run(
-      'UPDATE contacts SET hidden = 0, name = $2, email = $3, updated_at = $4 WHERE id = $1',
-      [existing.id, input.name, input.email, now()],
+      'UPDATE contacts SET hidden = 0, name = $2, email = $3, company_odoo_id = $4, updated_at = $5 WHERE id = $1',
+      [existing.id, input.name, input.email, companyOdooId, now()],
     );
     await run('UPDATE conversations SET hidden = 0 WHERE contact_id = $1', [existing.id]);
     const restored = (await getContact(existing.id)) as ContactRecord;
@@ -31,9 +38,10 @@ export async function createLocalContact(input: {
   const id = randomUUID();
   await run(
     `INSERT INTO contacts(
-       id, name, phone, email, notes, prompt, instructions, tags_json, blocked, bot_enabled, roteiro_id, raw_json, updated_at
-     ) VALUES($1, $2, $3, $4, '', '', '', '[]', 0, 1, '', '{}', $5)`,
-    [id, input.name, input.phone, input.email, now()],
+       id, name, phone, email, notes, prompt, instructions, tags_json, blocked, bot_enabled, roteiro_id,
+       company_odoo_id, raw_json, updated_at
+     ) VALUES($1, $2, $3, $4, '', '', '', '[]', 0, 1, '', $5, '{}', $6)`,
+    [id, input.name, input.phone, input.email, companyOdooId, now()],
   );
   const created = (await getContact(id)) as ContactRecord;
   await ensureConversation({
@@ -47,10 +55,10 @@ export async function createLocalContact(input: {
 
 export async function findContactByPhone(
   phone: string,
-): Promise<{ id: string; hidden: number; name: string; phone: string } | undefined> {
+): Promise<{ id: string; hidden: number; name: string; phone: string; company_odoo_id: string } | undefined> {
   if (!phone.trim()) return undefined;
-  const rows = await many<{ id: string; hidden: number; name: string; phone: string }>(
-    'SELECT id, hidden, name, phone FROM contacts',
+  const rows = await many<{ id: string; hidden: number; name: string; phone: string; company_odoo_id: string }>(
+    `SELECT id, hidden, name, phone, COALESCE(company_odoo_id, '') AS company_odoo_id FROM contacts`,
   );
   return rows.find((row) => phonesMatch(row.phone, phone));
 }
@@ -134,9 +142,10 @@ async function mergeContactFields(source: ContactRecord, toId: string): Promise<
        notes = CASE WHEN notes = '' THEN $4 ELSE notes END,
        prompt = CASE WHEN prompt = '' THEN $5 ELSE prompt END,
        instructions = CASE WHEN instructions = '' THEN $6 ELSE instructions END,
-       phone = CASE WHEN phone = '' THEN $7 ELSE phone END
+       phone = CASE WHEN phone = '' THEN $7 ELSE phone END,
+       company_odoo_id = CASE WHEN company_odoo_id = '' THEN $8 ELSE company_odoo_id END
      WHERE id = $1`,
-    [toId, name, source.email, source.notes, source.prompt, source.instructions, source.phone],
+    [toId, name, source.email, source.notes, source.prompt, source.instructions, source.phone, source.company_odoo_id || ''],
   );
 }
 

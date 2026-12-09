@@ -131,9 +131,10 @@ function paintEditor(tab, pack, preset) {
           <span>Enviar pelo Vertice Bot (WhatsApp)</span>
         </label>
         <div class="forms-bot-schedule" data-bot-schedule ${preset?.bot_enabled ? '' : 'hidden'}>
-          <label>Contato destinatário
-            <select name="bot_contact_id"><option value="">Carregando contatos…</option></select>
-          </label>
+          <fieldset class="agro-recipient-list">
+            <legend>Produtores que recebem</legend>
+            ${recipientBoxes(pack.recipients || [], selectedRecipientIds(preset))}
+          </fieldset>
           <label>Template Meta (janela 24h)
             <select name="bot_template_id"><option value="">Automático (template padrão)</option></select>
           </label>
@@ -205,8 +206,28 @@ function paintEditor(tab, pack, preset) {
   });
   if (productDefault?.value) productDefault.dispatchEvent(new Event('change'));
   form.addEventListener('submit', (event) => savePreset(event, tab, pack, preset));
-  fillContacts(form, preset?.bot_contact_id || '');
   fillTemplates(form, preset?.bot_template_id || '');
+}
+
+function selectedRecipientIds(preset) {
+  const ids = Array.isArray(preset?.bot_contact_ids) ? preset.bot_contact_ids.filter(Boolean) : [];
+  if (ids.length) return new Set(ids);
+  return new Set(preset?.bot_contact_id ? [preset.bot_contact_id] : []);
+}
+
+function recipientBoxes(recipients, selected) {
+  if (!recipients.length) {
+    return '<p class="muted">Nenhum produtor com telefone nesta entidade. Cadastre em Configurações.</p>';
+  }
+  return recipients
+    .map((item) => {
+      const properties = (item.properties || []).join(', ');
+      return `<label class="forms-preset-show">
+        <input type="checkbox" name="bot_contact_ids" value="${escapeHtml(item.contactId)}" ${selected.has(item.contactId) ? 'checked' : ''}>
+        <span>${escapeHtml(item.name)}${properties ? `<span class="agro-sub">${escapeHtml(properties)}</span>` : ''}</span>
+      </label>`;
+    })
+    .join('');
 }
 
 function catalogOptions(items, selected, withUom) {
@@ -242,22 +263,6 @@ function defaultControl(field, header, catalog) {
   return `<input name="${name}" value="${escapeHtml(value)}" placeholder="${field.odoo ? 'Igual ao Odoo' : 'Opcional'}" aria-label="Valor padrão de ${escapeHtml(field.label)}" ${unitLocked ? 'readonly' : ''}>`;
 }
 
-async function fillContacts(form, selected) {
-  const select = form.querySelector('[name=bot_contact_id]');
-  try {
-    const data = await api('/api/contacts');
-    const items = Array.isArray(data.items) ? data.items : [];
-    select.innerHTML = `<option value="">Selecione</option>${items
-      .map(
-        (item) =>
-          `<option value="${escapeHtml(item.id)}" ${item.id === selected ? 'selected' : ''}>${escapeHtml(item.name || item.phone || item.id)}</option>`,
-      )
-      .join('')}`;
-  } catch {
-    select.innerHTML = '<option value="">Não foi possível carregar contatos</option>';
-  }
-}
-
 async function fillTemplates(form, selected) {
   const select = form.querySelector('[name=bot_template_id]');
   try {
@@ -291,7 +296,7 @@ async function savePreset(event, tab, pack, preset) {
     header,
     visible,
     bot_enabled: data.get('bot_enabled') === '1',
-    bot_contact_id: String(data.get('bot_contact_id') || ''),
+    bot_contact_ids: data.getAll('bot_contact_ids').map((item) => String(item || '')).filter(Boolean),
     bot_template_id: String(data.get('bot_template_id') || ''),
     bot_frequency: String(data.get('bot_frequency') || 'weekdays'),
     bot_send_time: String(data.get('bot_send_time') || '13:30'),
@@ -318,7 +323,8 @@ async function sendNow(button, id = button.getAttribute('data-preset-send')) {
   button.disabled = true;
   try {
     const result = await api(`/api/agro/presets/${encodeURIComponent(id)}/bot-send`, { method: 'POST', body: {} });
-    toast(`Perguntas enviadas para ${result.phone || 'WhatsApp'}`);
+    const count = Number(result.count || 0);
+    toast(count > 1 ? `Perguntas enviadas para ${count} produtores` : `Perguntas enviadas para ${result.phone || 'WhatsApp'}`);
   } catch (error) {
     toast(error.message || 'Falha ao enviar pelo Bot', { tone: 'error' });
   } finally {

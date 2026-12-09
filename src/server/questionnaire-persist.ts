@@ -1,6 +1,6 @@
 import { checkAgroCatalogAnswers } from './agro-answer-check.js';
 import { isAgroBotKind } from './agro-bot-fields.js';
-import { withTransaction } from './db.js';
+import { one, withTransaction } from './db.js';
 import {
   FORMS_BOT_LINES_FIELD,
   FORMS_BOT_LINES_MORE_FIELD,
@@ -27,6 +27,7 @@ async function expandFormsCatalogAnswers(input: {
   accepted: ExtractedAnswer[];
   formKind?: string;
   companyOdooId?: string;
+  contactId?: string;
 }): Promise<ExtractedAnswer[]> {
   const kindRaw = String(input.formKind || '').trim();
   if (!input.accepted.length) return input.accepted;
@@ -34,6 +35,7 @@ async function expandFormsCatalogAnswers(input: {
     return checkAgroCatalogAnswers({
       kind: kindRaw,
       companyOdooId: String(input.companyOdooId || '').trim(),
+      contactId: input.contactId,
       questions: input.questions,
       accepted: input.accepted,
     });
@@ -108,12 +110,17 @@ export async function persistAcceptedAnswers(input: {
   /** Perguntas com valor fora do catálogo aguardando “sim” (marca “[novo?]”). */
   pendingNew: string[];
 }> {
+  const cycle = await one<{ contact_id: string }>(
+    `SELECT contact_id FROM questionnaire_cycles WHERE id = $1`,
+    [input.cycleId],
+  );
   return withTransaction(async () => {
     const accepted = await expandFormsCatalogAnswers({
       questions: input.questions,
       accepted: input.accepted,
       formKind: input.formKind,
       companyOdooId: input.companyOdooId,
+      contactId: cycle?.contact_id || '',
     });
     const answers = accepted.length
       ? await upsertAnswers(

@@ -96,7 +96,7 @@ const TARGETS: TargetConfig[] = [
   },
 ];
 
-async function ensureContact(name: string, phoneRaw: string): Promise<string> {
+async function ensureContact(name: string, phoneRaw: string, companyOdooId: string): Promise<string> {
   const phone = `+${normalizeWhatsappPhone(phoneRaw)}`;
   const existing = await findContactByPhone(phone);
   if (existing && Number(existing.hidden) !== 1) {
@@ -108,11 +108,11 @@ async function ensureContact(name: string, phoneRaw: string): Promise<string> {
     return existing.id;
   }
   if (existing && Number(existing.hidden) === 1) {
-    const restored = await createLocalContact({ name, phone, email: '' });
+    const restored = await createLocalContact({ name, phone, email: '', companyOdooId });
     console.log(`  contato restaurado: ${name} (${phone}) id=${restored.id}`);
     return restored.id;
   }
-  const created = await createLocalContact({ name, phone, email: '' });
+  const created = await createLocalContact({ name, phone, email: '', companyOdooId });
   console.log(`  contato criado: ${name} (${phone}) id=${created.id}`);
   return created.id;
 }
@@ -202,7 +202,7 @@ try {
       continue;
     }
 
-    const contactId = await ensureContact(target.contactName, target.phoneRaw);
+    const contactId = await ensureContact(target.contactName, target.phoneRaw, target.companyId);
     await setSetting('odoo_active_company_id', target.companyId);
 
     for (const source of sourcePresets) {

@@ -164,6 +164,7 @@ export async function missingPromptFor(
   questionnaire: Questionnaire,
   missing: QuestionnaireQuestion[],
   answers: CycleAnswer[] = [],
+  contactId = '',
 ): Promise<string> {
   if (!missing.length) return '';
   if (isFormsBotQuestionnaire(questionnaire)) {
@@ -187,6 +188,7 @@ export async function missingPromptFor(
         questionnaire.companyOdooId,
         rejected,
         markedAnswerFor(rejected, answers),
+        contactId,
       );
       const rest = missing
         .filter((question) => question.id !== rejected.id && !markedAnswerFor(question, answers))
@@ -297,6 +299,7 @@ export async function formsAwareMissingReply(input: {
   missing: QuestionnaireQuestion[];
   media: MediaUnderstanding;
   contactName: string;
+  contactId?: string;
 }): Promise<string> {
   const base = defaultQuestionnaireReply(
     input.questions,
@@ -307,7 +310,12 @@ export async function formsAwareMissingReply(input: {
     input.contactName,
   );
   if (!isFormsBotQuestionnaire(input.questionnaire) || !input.missing.length) return base;
-  const prompt = await missingPromptFor(input.questionnaire, input.missing, input.answers);
+  const prompt = await missingPromptFor(
+    input.questionnaire,
+    input.missing,
+    input.answers,
+    input.contactId || '',
+  );
   const intro = base.split('\n')[0] || 'Recebi.';
   return [intro, prompt].filter(Boolean).join('\n');
 }

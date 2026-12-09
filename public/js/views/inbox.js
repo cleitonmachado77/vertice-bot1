@@ -330,16 +330,18 @@ function showThread(id, data) {
   const signature = items
     .map(
       (item) =>
-        `${item.id}:${item.text}:${item.origin}:${item.delivery_status || ''}:${item.pending ? 'p' : ''}:${item.failed ? 'f' : ''}`,
+        `${item.id}:${item.text}:${mediaKey(item.media_url)}:${item.origin}:${item.delivery_status || ''}:${item.pending ? 'p' : ''}:${item.failed ? 'f' : ''}`,
     )
     .join('|');
   const box = document.querySelector('.bubbles');
   const sameThread = shownId === id && box && (document.querySelector('#send-form') || document.querySelector('#template-form'));
   if (sameThread && signature === painted && gateSig === paintedGate) return;
   const html = bubbleHtml(items);
+  const playing = playingAudios(box);
   if (sameThread && gateSig === paintedGate) {
     const stick = box.scrollHeight - box.scrollTop - box.clientHeight < 120;
     box.innerHTML = html || '<p class="muted">Sem mensagens.</p>';
+    resumeAudios(box, playing);
     if (stick) box.scrollTop = box.scrollHeight;
     painted = signature;
     return;
@@ -355,7 +357,10 @@ function showThread(id, data) {
     snapshot.defaultTemplateId || '',
   );
   const scroller = document.querySelector('.bubbles');
-  if (scroller) scroller.scrollTop = scroller.scrollHeight;
+  if (scroller) {
+    resumeAudios(scroller, playing);
+    scroller.scrollTop = scroller.scrollHeight;
+  }
   if (session.requiresTemplate) bindTemplateComposer(id);
   else bindComposer((text) => api(`/api/conversations/${encodeURIComponent(id)}/send`, { method: 'POST', body: { text } }));
   bindHandoff(id);
@@ -375,18 +380,71 @@ function bubbleHtml(items) {
       const refused = item.delivery_status === 'failed';
       const failed = item.failed || refused;
       const label = failed ? 'Não enviou' : item.pending ? 'Enviando' : ORIGIN[item.origin] || (outbound ? 'WhatsApp' : 'Contato');
-      const body = item.text || (item.media_url ? item.media_url : `[${item.type}]`);
+      const audio = isAudioMessage(item);
+      const body = audio ? audioCaption(item.text) : item.text || (item.media_url ? '' : `[${item.type}]`);
       const ticks = failed ? '!' : item.pending ? '✓' : '✓✓';
       const reason = refused ? deliveryReason(item.delivery_code) : '';
       return `
         <div class="bubble${outbound ? ' out' : ''}${follow ? ' follow' : ''}${item.pending ? ' pending' : ''}${failed ? ' failed' : ''}">
           ${outbound && !follow ? `<div class="who">${escapeHtml(label)}</div>` : ''}
-          ${escapeHtml(body)}
+          ${body ? escapeHtml(body) : ''}
+          ${audio ? audioPlayer(item.id, item.media_url) : ''}
           <div class="meta"><span>${escapeHtml(formatClock(item.created_at))}</span>${outbound ? `<span class="ticks">${ticks}</span>` : ''}</div>
           ${reason ? `<div class="meta">${escapeHtml(reason)}</div>` : ''}
         </div>`;
     })
     .join('');
+}
+
+function isAudioMessage(item) {
+  const type = String(item.type || '').toLowerCase();
+  return type === 'audio' || type === 'voice' || type.includes('audio');
+}
+
+/** A legenda "Áudio" e o aviso "O contato enviou um áudio" não ajudam quem vai apertar o play. */
+function audioCaption(text) {
+  const raw = String(text || '').trim();
+  if (!raw || /^áudio$/i.test(raw)) return '';
+  const sent = /^o contato enviou um áudio\.?(?: com a legenda:\s*(.*))?$/i.exec(raw);
+  if (!sent) return raw;
+  const caption = String(sent[1] || '').trim();
+  return caption && !/^áudio$/i.test(caption) ? caption : '';
+}
+
+/** O link da Névoa troca a assinatura a cada atualização. O arquivo é o mesmo. */
+function mediaKey(url) {
+  const value = String(url || '');
+  try {
+    const parsed = new URL(value, location.origin);
+    return `${parsed.origin}${parsed.pathname}`;
+  } catch {
+    return value.split('?')[0];
+  }
+}
+
+function playingAudios(box) {
+  if (!box) return [];
+  return [...box.querySelectorAll('audio[data-id]')]
+    .filter((audio) => !audio.paused && !audio.ended)
+    .map((audio) => ({ id: audio.dataset.id, time: audio.currentTime }));
+}
+
+function resumeAudios(box, playing) {
+  for (const item of playing) {
+    const audio = box.querySelector(`audio[data-id="${CSS.escape(item.id)}"]`);
+    if (!audio) continue;
+    const resume = () => {
+      if (Math.abs(audio.currentTime - item.time) > 0.4) audio.currentTime = item.time;
+      audio.play().catch(() => {});
+    };
+    if (audio.readyState >= 1) resume();
+    else audio.addEventListener('loadedmetadata', resume, { once: true });
+  }
+}
+
+function audioPlayer(id, url) {
+  if (!url) return '<p class="muted">Áudio indisponível.</p>';
+  return `<audio class="bubble-audio" data-id="${escapeHtml(id)}" controls preload="metadata" src="${escapeHtml(url)}"></audio>`;
 }
 
 function deliveryReason(code) {

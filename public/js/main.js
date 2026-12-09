@@ -296,8 +296,8 @@ async function draw() {
     return;
   }
 
-  if (!isAdmSession(me)) {
-    location.replace('#/web');
+  if (!isAdmSession(me) && current.name !== 'inbox' && current.name !== 'contacts') {
+    location.replace('#/inbox');
     return;
   }
 
@@ -338,7 +338,7 @@ function navItems(appKey, me) {
       },
       { key: 'forms', href: formsHomeHash(), label: 'Vértice RSU', icon: 'forms' },
       { key: 'agro', href: '#/agro/dashboard', label: 'Vértice Agro', icon: 'sprout' },
-      adm && { key: 'bot', href: '#/overview', label: 'Vértice Bot', icon: 'bot' },
+      { key: 'bot', href: adm ? '#/overview' : '#/inbox', label: 'Vértice Bot', icon: 'bot' },
       adm && { key: 'web-settings', href: '#/web/settings/usuarios', label: 'Configurações', icon: 'settings' },
     ].filter(Boolean);
   }
@@ -353,7 +353,10 @@ function navItems(appKey, me) {
       icon: tab.icon,
     }));
   }
-  return Object.entries(botRoutes).map(([key, route]) => ({
+  const entityBot = isAdmSession(me) ? null : new Set(['inbox', 'contacts']);
+  return Object.entries(botRoutes)
+    .filter(([key]) => !entityBot || entityBot.has(key))
+    .map(([key, route]) => ({
     key,
     href: `#/${key}`,
     label: route.title,

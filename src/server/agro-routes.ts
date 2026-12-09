@@ -1,6 +1,7 @@
 import { requireAuth } from './auth.js';
 import { getActiveCompanyId } from './forms-companies.js';
 import { isAdm, type PublicUser } from './users.js';
+import { listAgroBotRecipients } from './agro-bot-recipients.js';
 import { listAgroCatalog } from './agro-catalog.js';
 import { agroBotFields, agroTabKind } from './agro-bot-fields.js';
 import { removeAgroPreset, sendAgroBotPresetNow, syncAgroBotQuestionnaire } from './agro-bot.js';
@@ -343,14 +344,16 @@ export function registerAgroRoutes(): void {
     try {
       const companyId = companyIdOf(user);
       const kind = agroTabKind(String(ctx.query.get('kind') || ''));
-      const [catalog, items] = await Promise.all([
+      const [catalog, items, recipients] = await Promise.all([
         listAgroCatalog(companyId),
         listAgroPresets(companyId, kind),
+        listAgroBotRecipients(companyId),
       ]);
       json(ctx.res, 200, {
         kind,
         fields: agroBotFields(kind),
         items,
+        recipients,
         catalog: {
           producers: catalog.producers,
           products: catalog.products,

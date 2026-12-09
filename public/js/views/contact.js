@@ -1,12 +1,14 @@
 import { api } from '../api.js';
+import { entityFieldHtml, loadEntityChoices } from '../contact-entity.js';
 import { escapeHtml, toast, displayName, viewLoading } from '../ui.js';
 import { getNavToken, isNavActive } from '../nav.js';
 
 export async function renderContact(root, id, token = getNavToken()) {
   root.innerHTML = viewLoading('Carregando contato…');
-  const [data, templates] = await Promise.all([
+  const [data, templates, entities] = await Promise.all([
     api(`/api/contacts/${encodeURIComponent(id)}`),
     api('/api/templates'),
+    loadEntityChoices(),
   ]);
   if (!isNavActive(token)) return;
 
@@ -52,6 +54,7 @@ export async function renderContact(root, id, token = getNavToken()) {
           </div>
           <label>E-mail</label>
           <input name="email" value="${escapeHtml(contact.email || '')}" placeholder="maria@email.com" />
+          ${entityFieldHtml(entities, contact.company_odoo_id || '')}
           <label class="check"><input name="botEnabled" type="checkbox" ${contact.bot_enabled ? 'checked' : ''}/> Agente pode responder este contato</label>
           <button class="btn" type="submit">Salvar contato</button>
         </section>
@@ -88,6 +91,7 @@ async function save(event, id, token) {
         name: form.get('name'),
         phone: form.get('phone'),
         email: form.get('email'),
+        companyOdooId: form.get('companyOdooId'),
         botEnabled: form.get('botEnabled') === 'on',
       },
     });

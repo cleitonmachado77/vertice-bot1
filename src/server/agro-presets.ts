@@ -22,6 +22,7 @@ export type AgroPreset = {
   bot_send_time: string;
   bot_template_id: string;
   bot_contact_id: string;
+  bot_contact_ids: string[];
   bot_rules: FormsBotRules;
 };
 
@@ -43,6 +44,7 @@ type PresetRow = {
   bot_send_time: string;
   bot_template_id: string;
   bot_contact_id: string;
+  bot_contact_ids: string;
   bot_rules_json: string;
 };
 
@@ -83,6 +85,23 @@ async function createTable(): Promise<void> {
     `CREATE UNIQUE INDEX IF NOT EXISTS ux_agro_presets_company_kind_name
      ON agro_presets(company_odoo_id, kind, lower(name))`,
   );
+  await run(`ALTER TABLE agro_presets ADD COLUMN IF NOT EXISTS bot_contact_ids TEXT NOT NULL DEFAULT '[]'`);
+}
+
+export function presetContactIds(raw: unknown, primary = ''): string[] {
+  let ids: string[] = [];
+  if (Array.isArray(raw)) ids = raw.map((item) => String(item || '').trim());
+  else if (typeof raw === 'string' && raw.trim()) {
+    try {
+      const parsed = JSON.parse(raw) as unknown;
+      if (Array.isArray(parsed)) ids = parsed.map((item) => String(item || '').trim());
+    } catch {
+      ids = [];
+    }
+  }
+  ids = ids.filter(Boolean);
+  if (!ids.length && String(primary || '').trim()) ids = [String(primary).trim()];
+  return [...new Set(ids)].slice(0, 40);
 }
 
 function sendTime(raw: unknown): string {
@@ -142,12 +161,14 @@ function mapRow(row: PresetRow): AgroPreset {
     bot_send_time: sendTime(row.bot_send_time),
     bot_template_id: row.bot_template_id || '',
     bot_contact_id: row.bot_contact_id || '',
+    bot_contact_ids: presetContactIds(row.bot_contact_ids, row.bot_contact_id),
     bot_rules: parseFormsBotRules(row.bot_rules_json),
   };
 }
 
 const SELECT = `SELECT id, company_odoo_id, kind, name, header_json, visible_json, bot_enabled,
-  bot_frequency, bot_weekday, bot_send_time, bot_template_id, bot_contact_id, bot_rules_json
+  bot_frequency, bot_weekday, bot_send_time, bot_template_id, bot_contact_id,
+  COALESCE(bot_contact_ids, '[]') AS bot_contact_ids, bot_rules_json
   FROM agro_presets`;
 
 export async function listAgroPresets(companyId: string, kind: string): Promise<AgroPreset[]> {
@@ -182,7 +203,7 @@ function valuesFrom(kind: AgroBotKind, input: AgroPresetInput) {
     botWeekday: Math.min(6, Math.max(0, Number(input.bot_weekday) || 1)),
     botSendTime: sendTime(input.bot_send_time),
     botTemplateId: String(input.bot_template_id || '').trim().slice(0, 120),
-    botContactId: String(input.bot_contact_id || '').trim().slice(0, 120),
+    botContactIds: presetContactIds(input.bot_contact_ids, input.bot_contact_id),
     botRules: sanitizeFormsBotRules(input.bot_rules),
   };
 }
@@ -195,7 +216,21 @@ export async function saveAgroPreset(companyId: string, input: AgroPresetInput, 
   if (id && !current) throw new Error('Padrão não encontrado');
   const values = valuesFrom(current?.kind || kind, { ...input, kind: current?.kind || kind });
   if (!values.name) throw new Error('Nome do padrão obrigatório');
-  if (values.botEnabled && !values.botContactId) throw new Error('Escolha o contato que recebe no WhatsApp');
+  if (values.botEnabled && !values.botContactIds.length) {
+    throw new Error('Escolha ao menos um produtor para receber no WhatsApp');
+  }
+  if (values.botContactIds.length) {
+    const allowed = await many<{ contact_id: string }>(
+      `SELECT contact_id FROM agro_producers
+       WHERE company_odoo_id = $1 AND active = 1 AND contact_id = ANY($2::text[])`,
+      [companyId, values.botContactIds],
+    );
+    const ids = new Set(allowed.map((row) => row.contact_id));
+    if (values.botContactIds.some((id) => !ids.has(id))) {
+      throw new Error('Escolha apenas produtores desta entidade');
+    }
+  }
+  const botContactId = values.botContactIds[0] || '';
   const presetId = current?.id || randomUUID();
   const duplicate = await one<{ id: string }>(
     `SELECT id FROM agro_presets
@@ -207,12 +242,12 @@ export async function saveAgroPreset(companyId: string, input: AgroPresetInput, 
     await run(
       `INSERT INTO agro_presets(
          id, company_odoo_id, kind, name, header_json, visible_json, bot_enabled, bot_frequency,
-         bot_weekday, bot_send_time, bot_template_id, bot_contact_id, bot_rules_json
-       ) VALUES($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12,$13)`,
+         bot_weekday, bot_send_time, bot_template_id, bot_contact_id, bot_contact_ids, bot_rules_json
+       ) VALUES($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12,$13,$14)`,
       [
         presetId, companyId, kind, values.name, JSON.stringify(values.header), JSON.stringify(values.visible),
         values.botEnabled ? 1 : 0, values.botFrequency, values.botWeekday, values.botSendTime,
-        values.botTemplateId, values.botContactId, JSON.stringify(values.botRules),
+        values.botTemplateId, botContactId, JSON.stringify(values.botContactIds), JSON.stringify(values.botRules),
       ],
     );
   } else {
@@ -220,12 +255,12 @@ export async function saveAgroPreset(companyId: string, input: AgroPresetInput, 
       `UPDATE agro_presets SET
          name = $2, header_json = $3, visible_json = $4, bot_enabled = $5, bot_frequency = $6,
          bot_weekday = $7, bot_send_time = $8, bot_template_id = $9, bot_contact_id = $10,
-         bot_rules_json = $11, updated_at = NOW()
+         bot_contact_ids = $11, bot_rules_json = $12, updated_at = NOW()
        WHERE id = $1`,
       [
         presetId, values.name, JSON.stringify(values.header), JSON.stringify(values.visible),
         values.botEnabled ? 1 : 0, values.botFrequency, values.botWeekday, values.botSendTime,
-        values.botTemplateId, values.botContactId, JSON.stringify(values.botRules),
+        values.botTemplateId, botContactId, JSON.stringify(values.botContactIds), JSON.stringify(values.botRules),
       ],
     );
   }
