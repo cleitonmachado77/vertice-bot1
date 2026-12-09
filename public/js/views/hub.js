@@ -39,12 +39,11 @@ export async function renderRsuDashboard(root, me = null) {
 
 async function renderDashboardView(root, { title, scope }) {
   stopHubDashboard();
-  const now = new Date();
 
   root.innerHTML = `
     <div class="view-pane hub-view">
       <div class="page-head hub-head">
-        ${renderPeriodPicker({ month: now.getMonth() + 1, year: now.getFullYear() })}
+        ${renderPeriodPicker()}
       </div>
 
       ${renderDashboardStats()}

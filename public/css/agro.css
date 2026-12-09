@@ -5,6 +5,14 @@
 .agro-panel .forms-filters {
   margin-top: 0;
   margin-bottom: 14px;
+  align-items: flex-end;
+}
+
+.agro-period-filter > span {
+  display: block;
+  font-size: 0.78rem;
+  font-weight: 500;
+  color: var(--muted);
 }
 
 .agro-sub {
@@ -243,6 +251,10 @@ body.agro-modal-open .sidebar {
   flex-direction: column;
   gap: 16px;
   padding: 18px;
+}
+
+.agro-settings + .agro-settings {
+  margin-top: 16px;
 }
 
 .agro-settings-head {
@@ -529,10 +541,6 @@ body.agro-modal-open .sidebar {
   font-size: 0.875rem;
   letter-spacing: 0;
   text-transform: none;
-}
-
-.agro-period select {
-  min-width: 120px;
 }
 
 .stat-row--5 {

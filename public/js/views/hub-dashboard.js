@@ -1,22 +1,14 @@
 import { api } from '../api.js';
 import { getActiveCompanyId, loadCompanies } from '../company-switcher.js';
+import {
+  closeDateRangePicker,
+  currentMonthRange,
+  formatRangeLabel,
+  openDateRangePicker,
+  rangeTriggerHtml,
+} from '../date-range-picker.js';
 import { escapeHtml, statCard } from '../ui.js';
 import { botActivityHtml, loadBotActivity } from './hub-bot-activity.js';
-
-const MONTHS = [
-  'Janeiro',
-  'Fevereiro',
-  'Março',
-  'Abril',
-  'Maio',
-  'Junho',
-  'Julho',
-  'Agosto',
-  'Setembro',
-  'Outubro',
-  'Novembro',
-  'Dezembro',
-];
 
 const PALETTE = [
   '#f88828',
@@ -207,35 +199,11 @@ function destroyCharts() {
   chartInstances.clear();
 }
 
-function yearOptions(selected) {
-  const now = new Date().getFullYear();
-  const years = [];
-  for (let y = now; y >= now - 6; y -= 1) years.push(y);
-  if (!years.includes(selected)) years.unshift(selected);
-  return years
-    .map((y) => `<option value="${y}"${y === selected ? ' selected' : ''}>${y}</option>`)
-    .join('');
-}
-
-function monthOptions(selected) {
-  const all = `<option value="0"${selected === 0 ? ' selected' : ''}>Todos</option>`;
-  return (
-    all +
-    MONTHS.map(
-      (label, index) =>
-        `<option value="${index + 1}"${index + 1 === selected ? ' selected' : ''}>${label}</option>`,
-    ).join('')
-  );
-}
-
-export function renderPeriodPicker(period) {
-  const month = period?.month ?? new Date().getMonth() + 1;
-  const year = period?.year || new Date().getFullYear();
+export function renderPeriodPicker(period = currentMonthRange()) {
   return `
     <div class="hub-period" role="group" aria-label="Período dos indicadores">
       <span class="hub-period-label">Período</span>
-      <select id="hub-dash-month" aria-label="Mês">${monthOptions(month)}</select>
-      <select id="hub-dash-year" aria-label="Ano">${yearOptions(year)}</select>
+      ${rangeTriggerHtml('hub-dash-period', period)}
     </div>`;
 }
 
@@ -296,16 +264,26 @@ function inkOn(hex) {
   return (0.299 * r + 0.587 * g + 0.114 * b) / 255 > 0.64 ? '#1a1a1c' : '#ffffff';
 }
 
+/** Intervalos longos chegam agrupados por mês (rótulos "Jan", "Fev/27"…) em vez de dia. */
+function isMonthly(section) {
+  const first = section?.daily?.[0]?.label || '';
+  return Boolean(first) && !/^\d/.test(first);
+}
+
+function singleBucketLabel(section, label) {
+  return isMonthly(section) ? `em ${label}` : `no dia ${label}`;
+}
+
 function separationChartTitle(section) {
   const days = (section?.dailyStacked || []).filter((day) => day.total > 0);
-  if (days.length === 1) return `Bags do dia ${days[0].label}, por tipo`;
+  if (days.length === 1) return `Bags separadas ${singleBucketLabel(section, days[0].label)}, por tipo`;
   return 'Bags separadas no período, por tipo';
 }
 
 function receiptsChartTitle(section) {
   if (String(section?.unit || '') === 'Bag') {
     const days = (section?.dailyStacked || []).filter((day) => day.total > 0);
-    if (days.length === 1) return `Bags recebidas no dia ${days[0].label}, por tipo`;
+    if (days.length === 1) return `Bags recebidas ${singleBucketLabel(section, days[0].label)}, por tipo`;
     return 'Bags recebidas no período, por tipo';
   }
   return 'KG recebidos por dia';
@@ -316,12 +294,13 @@ function receiptsTotalLabel(section) {
 }
 
 function sectionHtml(def, section) {
-  const title =
+  const baseTitle =
     def.id === 'separation'
       ? separationChartTitle(section)
       : def.id === 'receipts'
         ? receiptsChartTitle(section)
         : def.chartTitle;
+  const title = isMonthly(section) ? baseTitle.replace('por dia', 'por mês') : baseTitle;
   const totalLabel = def.id === 'receipts' ? receiptsTotalLabel(section) : def.totalLabel;
   return `
     <article class="card hub-dash-section tone-${def.tone}${def.wide ? ' hub-dash-wide' : ''}" data-section="${escapeHtml(def.id)}">
@@ -787,21 +766,21 @@ let companyChangeHandler = null;
  * scope=hub: consolidado do WEB (Reciclarenda = todas as empresas).
  */
 export async function mountHubDashboard(root, options = {}) {
-  const monthEl = root.querySelector('#hub-dash-month');
-  const yearEl = root.querySelector('#hub-dash-year');
-  if (!monthEl || !yearEl) return;
+  const trigger = root.querySelector('#hub-dash-period');
+  if (!trigger) return;
   const scope = options.scope === 'entity' ? 'entity' : 'hub';
+  const period = currentMonthRange();
 
   const load = async () => {
-    const month = Number(monthEl.value);
-    const year = Number(yearEl.value);
+    const label = trigger.querySelector('span');
+    if (label) label.textContent = formatRangeLabel(period.from, period.to);
     const body = root.querySelector('#hub-dashboard-body');
     if (body) body.innerHTML = '<p class="card muted hub-dashboard-loading">Carregando indicadores…</p>';
     const stats = root.querySelector('#hub-stats');
     if (stats) stats.innerHTML = statsCards();
     destroyCharts();
     try {
-      const params = new URLSearchParams({ month: String(month), year: String(year) });
+      const params = new URLSearchParams({ from: period.from, to: period.to });
       if (scope === 'entity') {
         if (!getActiveCompanyId()) await loadCompanies(false).catch(() => null);
         const companyId = getActiveCompanyId();
@@ -825,11 +804,11 @@ export async function mountHubDashboard(root, options = {}) {
     }
   };
 
-  monthEl.addEventListener('change', () => {
-    load().catch(() => {});
-  });
-  yearEl.addEventListener('change', () => {
-    load().catch(() => {});
+  trigger.addEventListener('click', () => {
+    openDateRangePicker(trigger, period, (range) => {
+      Object.assign(period, range);
+      load().catch(() => {});
+    });
   });
 
   if (companyChangeHandler) {
@@ -844,6 +823,7 @@ export async function mountHubDashboard(root, options = {}) {
 }
 
 export function stopHubDashboard() {
+  closeDateRangePicker();
   destroyCharts();
   if (companyChangeHandler) {
     window.removeEventListener('vertice:company-changed', companyChangeHandler);

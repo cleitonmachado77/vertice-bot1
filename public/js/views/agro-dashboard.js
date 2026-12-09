@@ -1,10 +1,11 @@
 import { api } from '../api.js';
+import {
+  closeDateRangePicker,
+  currentMonthRange,
+  openDateRangePicker,
+  rangeTriggerHtml,
+} from '../date-range-picker.js';
 import { escapeHtml, statCard } from '../ui.js';
-
-const MONTHS = [
-  'Janeiro', 'Fevereiro', 'Março', 'Abril', 'Maio', 'Junho',
-  'Julho', 'Agosto', 'Setembro', 'Outubro', 'Novembro', 'Dezembro',
-];
 
 let chartReady = null;
 const chartInstances = new Map();
@@ -92,37 +93,11 @@ function formatMoney(value) {
   });
 }
 
-function yearOptions(selected) {
-  const now = new Date().getFullYear();
-  const years = [];
-  // Inclui anos futuros para previsão/estimativa de safra (ex.: plantio em 2026 → colheita 2027).
-  for (let y = now + 2; y >= now - 6; y -= 1) years.push(y);
-  if (selected && !years.includes(selected)) years.push(selected);
-  years.sort((a, b) => b - a);
-  return years
-    .map((y) => `<option value="${y}"${y === selected ? ' selected' : ''}>${y}</option>`)
-    .join('');
-}
-
-function monthOptions(selected) {
-  const all = `<option value="0"${selected === 0 ? ' selected' : ''}>Todos</option>`;
-  return (
-    all +
-    MONTHS.map(
-      (label, index) =>
-        `<option value="${index + 1}"${index + 1 === selected ? ' selected' : ''}>${label}</option>`,
-    ).join('')
-  );
-}
-
 function periodPicker(period) {
-  const month = period?.month ?? new Date().getMonth() + 1;
-  const year = period?.year || new Date().getFullYear();
   return `
     <div class="hub-period agro-period" role="group" aria-label="Período">
       <span class="hub-period-label">Período</span>
-      <select id="agro-dash-month" aria-label="Mês">${monthOptions(month)}</select>
-      <select id="agro-dash-year" aria-label="Ano">${yearOptions(year)}</select>
+      ${rangeTriggerHtml('agro-dash-period', period)}
     </div>`;
 }
 
@@ -597,7 +572,7 @@ function paintChartsSync(Chart, data) {
   if (forecastHint) {
     if (data.forecast?.showingUpcoming) {
       forecastHint.textContent =
-        'Nenhuma colheita no mês filtrado — próximas datas dos plantios em aberto (eixo por data).';
+        'Nenhuma colheita no período filtrado — próximas datas dos plantios em aberto (eixo por data).';
     } else if (data.scope === 'all') {
       forecastHint.textContent =
         'Por data prevista · plantios em aberto · todas as empresas (filtre por cultura)';
@@ -732,6 +707,7 @@ ${sectionCard(
 
 export function stopAgroDashboard() {
   agroDashEpoch += 1;
+  closeDateRangePicker();
   destroyCharts();
 }
 
@@ -742,10 +718,8 @@ export async function renderAgroDashboard(root) {
   const chartWarm = loadChartJs().catch(() => null);
   const body = root.querySelector('#agro-body');
   if (body) body.innerHTML = `<p class="muted">Carregando indicadores…</p>`;
-  const now = new Date();
   const state = root._agroDashState || {
-    month: now.getMonth() + 1,
-    year: now.getFullYear(),
+    ...currentMonthRange(),
     product: '',
     producer: '',
     companyId: '',
@@ -760,10 +734,7 @@ export async function renderAgroDashboard(root) {
     }
     const targetBody = root.querySelector('#agro-body');
     if (targetBody) targetBody.innerHTML = `<p class="muted">Carregando indicadores…</p>`;
-    const qs = new URLSearchParams({
-      month: String(state.month),
-      year: String(state.year),
-    });
+    const qs = new URLSearchParams({ from: state.from || '', to: state.to || '' });
     if (state.product) qs.set('productId', state.product);
     if (state.producer) qs.set('producerId', state.producer);
     const [data] = await Promise.all([api(`/api/agro/dashboard?${qs}`), chartWarm]);
@@ -775,28 +746,24 @@ export async function renderAgroDashboard(root) {
 
   if (root.dataset.agroDashBound !== '1') {
     root.dataset.agroDashBound = '1';
-    root.addEventListener('change', (event) => {
+    root.addEventListener('click', (event) => {
+      const trigger = event.target.closest('#agro-dash-period');
       const current = root._agroDashState;
-      if (!current) return;
-      const targetBody = root.querySelector('#agro-body');
-      if (event.target?.id === 'agro-dash-month') {
-        current.month = Number(event.target.value);
-        load().catch((error) => {
-          if (targetBody && agroDashEpoch) {
-            targetBody.innerHTML = `<p class="muted">${escapeHtml(error.message || 'Falha ao carregar')}</p>`;
-          }
-        });
-        return;
-      }
-      if (event.target?.id === 'agro-dash-year') {
-        current.year = Number(event.target.value);
-        load().catch((error) => {
+      if (!trigger || !current) return;
+      openDateRangePicker(trigger, current, ({ from, to }) => {
+        current.from = from;
+        current.to = to;
+        root._agroDashLoad().catch((error) => {
+          const targetBody = root.querySelector('#agro-body');
           if (targetBody) {
             targetBody.innerHTML = `<p class="muted">${escapeHtml(error.message || 'Falha ao carregar')}</p>`;
           }
         });
-        return;
-      }
+      });
+    });
+    root.addEventListener('change', (event) => {
+      const current = root._agroDashState;
+      if (!current) return;
       if (event.target?.id === 'agro-dash-product') {
         current.product = event.target.value;
         load().catch(() => {});

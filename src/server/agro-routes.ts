@@ -19,6 +19,7 @@ import {
   savePlanting,
 } from './agro.js';
 import { agroDashboard } from './agro-dashboard.js';
+import { parseDatePeriod } from './date-period.js';
 import { deleteDeliveryPoint, saveDeliveryPoint } from './agro-delivery-points.js';
 import {
   deleteAgroPlot,
@@ -60,12 +61,9 @@ export function registerAgroRoutes(): void {
     const user = await requireAuth(ctx);
     if (!user) return;
     try {
-      const monthParam = ctx.query.get('month');
-      const month = monthParam !== null && monthParam !== '' ? Number(monthParam) : new Date().getMonth() + 1;
-      const year = Number(ctx.query.get('year') || 0);
       const productId = String(ctx.query.get('productId') || '').trim();
       const producerId = String(ctx.query.get('producerId') || '').trim();
-      json(ctx.res, 200, await agroDashboard(companyIdOf(user), month, year, productId, producerId));
+      json(ctx.res, 200, await agroDashboard(companyIdOf(user), parseDatePeriod(ctx.query), productId, producerId));
     } catch (error) {
       fail(ctx, error, 500);
     }
@@ -345,11 +343,14 @@ export function registerAgroRoutes(): void {
     try {
       const companyId = companyIdOf(user);
       const kind = agroTabKind(String(ctx.query.get('kind') || ''));
-      const catalog = await listAgroCatalog(companyId);
+      const [catalog, items] = await Promise.all([
+        listAgroCatalog(companyId),
+        listAgroPresets(companyId, kind),
+      ]);
       json(ctx.res, 200, {
         kind,
         fields: agroBotFields(kind),
-        items: await listAgroPresets(companyId, kind),
+        items,
         catalog: {
           producers: catalog.producers,
           products: catalog.products,

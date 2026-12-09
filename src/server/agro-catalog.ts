@@ -27,47 +27,50 @@ export async function listAgroCatalog(companyId: string): Promise<{
   producers: AgroBuyer[];
   buyers: AgroBuyer[];
 }> {
-  const farmProducerRows = await many<{
-    id: string;
-    name: string;
-    total_area: number | null;
-    city: string;
-    state: string;
-    phone: string;
-    partner_id: string;
-  }>(
-    `SELECT id, name, total_area, city, state, phone, COALESCE(partner_id, '') AS partner_id
-     FROM agro_producers
-     WHERE company_odoo_id = $1 AND active = 1
-     ORDER BY name ASC`,
-    [companyId],
-  );
-  const properties = await many<{
-    id: string;
-    name: string;
-    producer_id: string;
-    producer_name: string;
-  }>(
-    `SELECT id, name, COALESCE(producer_id, '') AS producer_id, producer_name
-     FROM agro_properties
-     WHERE company_odoo_id = $1 AND active = 1 ORDER BY name ASC`,
-    [companyId],
-  );
-  const propertyIds = properties.map((item) => item.id);
-  const plots = propertyIds.length
-    ? await many<{ id: string; property_id: string; code: string; name: string; area: number | null }>(
-        `SELECT id, property_id, COALESCE(code, '') AS code, name, area FROM agro_plots
-         WHERE active = 1 AND property_id = ANY($1::text[])
-         ORDER BY CASE WHEN COALESCE(code, '') = '' THEN 1 ELSE 0 END, lower(code), lower(name)`,
-        [propertyIds],
-      )
-    : [];
-  const productRows = await many<{ id: string; header_json: string }>(
-    `SELECT id, header_json FROM forms_documents
-     WHERE kind = 'product' AND COALESCE(NULLIF(company_odoo_id, ''), '1') = $1
-     ORDER BY updated_at DESC`,
-    [companyId],
-  );
+  const [farmProducerRows, properties, plots, productRows, buyers, producers] = await Promise.all([
+    many<{
+      id: string;
+      name: string;
+      total_area: number | null;
+      city: string;
+      state: string;
+      phone: string;
+      partner_id: string;
+    }>(
+      `SELECT id, name, total_area, city, state, phone, COALESCE(partner_id, '') AS partner_id
+       FROM agro_producers
+       WHERE company_odoo_id = $1 AND active = 1
+       ORDER BY name ASC`,
+      [companyId],
+    ),
+    many<{ id: string; name: string; producer_id: string; producer_name: string }>(
+      `SELECT id, name, COALESCE(producer_id, '') AS producer_id, producer_name
+       FROM agro_properties
+       WHERE company_odoo_id = $1 AND active = 1 ORDER BY name ASC`,
+      [companyId],
+    ),
+    many<{ id: string; property_id: string; code: string; name: string; area: number | null }>(
+      `SELECT pl.id, pl.property_id, COALESCE(pl.code, '') AS code, pl.name, pl.area
+       FROM agro_plots pl
+       JOIN agro_properties pr ON pr.id = pl.property_id
+       WHERE pl.active = 1 AND pr.active = 1 AND pr.company_odoo_id = $1
+       ORDER BY CASE WHEN COALESCE(pl.code, '') = '' THEN 1 ELSE 0 END, lower(pl.code), lower(pl.name)`,
+      [companyId],
+    ),
+    many<{ id: string; header_json: string }>(
+      `SELECT id, header_json FROM forms_documents
+       WHERE kind = 'product' AND COALESCE(NULLIF(company_odoo_id, ''), '1') = $1
+       ORDER BY updated_at DESC`,
+      [companyId],
+    ),
+    listDeliveryPointBuyers(companyId),
+    many<AgroBuyer>(
+      `SELECT DISTINCT ON (lower(name)) id, name FROM forms_partners
+       WHERE is_vendor = 1 AND company_odoo_id = $1
+       ORDER BY lower(name), name ASC`,
+      [companyId],
+    ),
+  ]);
   const products: AgroProduct[] = [];
   const seen = new Set<string>();
   for (const row of productRows) {
@@ -94,13 +97,6 @@ export async function listAgroCatalog(companyId: string): Promise<{
     });
   }
   products.sort((a, b) => a.name.localeCompare(b.name, 'pt-BR'));
-  const buyers = await listDeliveryPointBuyers(companyId);
-  const producers = await many<AgroBuyer>(
-    `SELECT DISTINCT ON (lower(name)) id, name FROM forms_partners
-     WHERE is_vendor = 1 AND company_odoo_id = $1
-     ORDER BY lower(name), name ASC`,
-    [companyId],
-  );
   producers.sort((a, b) => a.name.localeCompare(b.name, 'pt-BR'));
   const mappedProperties: AgroProperty[] = properties.map((property) => ({
     id: property.id,

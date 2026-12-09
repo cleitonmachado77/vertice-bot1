@@ -398,7 +398,7 @@ export function harvestPlantingChoices(plantings, estimates, selected, productId
 export function syncHarvestForm(form, catalog, plantings, estimates) {
   const productSelect = form.productFilter;
   const dateInput = form.harvestedOn;
-  const plantingSelect = form.plantingId;
+  const plantingSelect = form.querySelector('select[name="plantingId"]');
   if (!plantingSelect || plantingSelect.disabled) return;
   const selected = plantingSelect.dataset.current || plantingSelect.value || '';
   const productId = productSelect?.value || '';

@@ -379,6 +379,10 @@
   margin: 0;
 }
 
+.forms-filter-period {
+  flex: 0 1 240px;
+}
+
 .forms-filters input,
 .forms-filters select {
   width: 100%;

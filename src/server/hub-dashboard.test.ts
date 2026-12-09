@@ -1,6 +1,31 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
+import { periodFromMonth } from './date-period.js';
 import { buildReceipts, separationFromInventory } from './hub-dashboard.js';
+import { PeriodSeries } from './period-series.js';
+
+const DEC_2026 = periodFromMonth(12, 2026);
+
+test('série por intervalo curto usa dias com rótulo dd/mm quando cruza meses', () => {
+  const series = new PeriodSeries({ from: '2026-11-29', to: '2026-12-02' }, 'Bag');
+  series.add(new Date(2026, 11, 1), 5, 'PET');
+  const section = series.build(true);
+  assert.deepEqual(section.daily.map((point) => point.label), ['29/11', '30/11', '01/12', '02/12']);
+  assert.equal(section.daily[2]?.value, 5);
+});
+
+test('série por intervalo longo ou todo o período agrupa por mês', () => {
+  const long = new PeriodSeries({ from: '2026-11-15', to: '2027-02-10' }, 'R$');
+  long.add(new Date(2027, 0, 20), 10);
+  assert.deepEqual(long.build(false).daily.map((point) => point.label), ['Nov/26', 'Dez/26', 'Jan/27', 'Fev/27']);
+
+  const all = new PeriodSeries({ from: '', to: '' }, 'R$');
+  all.add(new Date(2026, 9, 3), 1);
+  all.add(new Date(2026, 11, 3), 2);
+  const section = all.build(false);
+  assert.deepEqual(section.daily.map((point) => point.label), ['Out', 'Nov', 'Dez']);
+  assert.equal(section.total, 3);
+});
 
 test('recebimento conta bags por tipo e ignora unidade sem conversão para kg', () => {
   const section = buildReceipts(
@@ -35,8 +60,7 @@ test('recebimento conta bags por tipo e ignora unidade sem conversão para kg', 
         lines: [{ product: 'Bag', quantity: '99', uom: 'Unidade', bag_type: 'PET' }],
       },
     ],
-    2026,
-    12,
+    DEC_2026,
     { uoms: [], productUoms: new Map() },
   );
 
@@ -64,8 +88,7 @@ test('recebimento com bags e kg no período prioriza bags', () => {
         lines: [{ product: 'Bag', quantity: '8', uom: 'Unidade' }],
       },
     ],
-    2026,
-    12,
+    DEC_2026,
     { uoms: [], productUoms: new Map() },
   );
 
@@ -83,8 +106,7 @@ test('recebimento só em kg quando não há linha de bag', () => {
         lines: [{ product: 'Sucata', quantity: '120', uom: 'kg' }],
       },
     ],
-    2026,
-    12,
+    DEC_2026,
     { uoms: [], productUoms: new Map() },
   );
 
@@ -116,8 +138,7 @@ test('separação conta a produção de bags e ignora o saldo que a prensagem j�
         created_at: '2026-11-13T20:58:26.439Z',
       },
     ],
-    2026,
-    11,
+    periodFromMonth(11, 2026),
   );
 
   assert.equal(section.total, 18);

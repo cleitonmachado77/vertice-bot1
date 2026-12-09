@@ -1,50 +1,14 @@
 import { escapeHtml, statCard } from '../ui.js';
+import { deliveryFilterView } from './agro-delivery-filters.js';
 
 export const AGRO_TABS = [
-  {
-    id: 'dashboard',
-    slug: 'dashboard',
-    label: 'Dashboard',
-    icon: 'dashboard',
-    description: 'Indicadores de plantio, colheita, entrega e custos da empresa ativa',
-  },
-  {
-    id: 'plantio',
-    slug: 'plantio',
-    label: 'Plantio',
-    icon: 'sprout',
-    description: 'Registra o plantio e gera as datas previstas de colheita pela curva do produto',
-  },
-  {
-    id: 'colheita',
-    slug: 'colheita',
-    label: 'Colheita',
-    icon: 'harvest',
-    description: 'Lista plantios com data prevista próxima (±30 dias) e registra a quantidade colhida',
-  },
-  {
-    id: 'entrega',
-    slug: 'entrega',
-    label: 'Entrega',
-    icon: 'truck',
-    description: 'Entrega nos locais cadastrados (Sacolão, escolas, Coara…) — registro operacional',
-  },
-  {
-    id: 'vendas',
-    slug: 'vendas',
-    label: 'Vendas',
-    icon: 'sales',
-    description: 'Transforma entregas em venda (valor e peso), gera pedido e NF no Odoo — somente site',
-    siteOnly: true,
-  },
-  { id: 'custos', slug: 'custos', label: 'Custos', icon: 'money', description: 'Registra os custos por área (talhão) da empresa ativa' },
-  {
-    id: 'configuracoes',
-    slug: 'configuracoes',
-    label: 'Configurações',
-    icon: 'settings',
-    description: 'Produtor, propriedades e talhões centralizados para o Agro e o Bot',
-  },
+  { id: 'dashboard', slug: 'dashboard', label: 'Dashboard', icon: 'dashboard' },
+  { id: 'plantio', slug: 'plantio', label: 'Plantio', icon: 'sprout' },
+  { id: 'colheita', slug: 'colheita', label: 'Colheita', icon: 'harvest' },
+  { id: 'entrega', slug: 'entrega', label: 'Entrega', icon: 'truck' },
+  { id: 'vendas', slug: 'vendas', label: 'Vendas', icon: 'sales', siteOnly: true },
+  { id: 'custos', slug: 'custos', label: 'Custos', icon: 'money' },
+  { id: 'configuracoes', slug: 'configuracoes', label: 'Configurações', icon: 'settings' },
 ];
 
 const STATUS = {
@@ -376,7 +340,6 @@ export function shell(tab) {
       <div class="forms-toolbar">
         <header class="page-head">
           <h1>${escapeHtml(meta.label)}</h1>
-          <p class="muted">${escapeHtml(meta.description)}. Os registros seguem a empresa ativa do Odoo.</p>
         </header>
         <div class="row forms-top-actions">
           <button class="btn-ghost" type="button" data-settings-new="property">Nova propriedade</button>
@@ -392,7 +355,6 @@ export function shell(tab) {
       <div class="forms-toolbar">
         <header class="page-head">
           <h1>${escapeHtml(meta.label)}</h1>
-          <p class="muted">${escapeHtml(meta.description)}.</p>
         </header>
         <div class="row forms-top-actions" id="agro-dash-actions"></div>
       </div>
@@ -405,10 +367,8 @@ export function shell(tab) {
       <div class="forms-toolbar">
         <header class="page-head">
           <h1>${escapeHtml(meta.label)}</h1>
-          <p class="muted">${escapeHtml(meta.description)}. Os registros seguem a empresa ativa do Odoo.</p>
         </header>
         <div class="row forms-top-actions">
-          <span class="muted forms-site-only-note">Somente no site — não aparece no Bot</span>
           <a class="btn-ghost" href="#/agro/entrega">Ir para Entrega</a>
         </div>
       </div>
@@ -421,7 +381,6 @@ export function shell(tab) {
       <div class="forms-toolbar">
         <header class="page-head">
           <h1>${escapeHtml(meta.label)}</h1>
-          <p class="muted">${escapeHtml(meta.description)}. Os registros seguem a empresa ativa do Odoo.</p>
         </header>
         <div class="row forms-top-actions">
           ${presets}
@@ -432,15 +391,24 @@ export function shell(tab) {
     </div>`;
 }
 
-function emptyLabel(tab) {
+function emptyLabel(tab, data) {
   if (tab === 'colheita') return 'Nenhuma colheita registrada.';
-  if (tab === 'entrega') return 'Nenhuma entrega registrada.';
+  if (tab === 'entrega') {
+    return data?.deliveries?.length ? 'Nenhuma entrega com os filtros selecionados.' : 'Nenhuma entrega registrada.';
+  }
   if (tab === 'vendas') return 'Nenhuma entrega para transformar em venda.';
   if (tab === 'custos') return 'Nenhum custo registrado.';
   return 'Nenhum plantio nesta empresa.';
 }
 
-export function bodyHtml(tab, data) {
+export function bodyHtml(tab, rawData, options = {}) {
+  let data = rawData;
+  let deliveryFilters = '';
+  if (tab === 'entrega') {
+    const view = deliveryFilterView(rawData, options.deliveryFilters || {});
+    data = { ...rawData, deliveries: view.deliveries };
+    deliveryFilters = view.html;
+  }
   const rows =
     tab === 'colheita'
       ? data.harvests
@@ -453,19 +421,22 @@ export function bodyHtml(tab, data) {
     tab === 'vendas'
       ? `<div class="row agro-group-bar">
           <button class="btn" type="button" data-group-sale disabled>Gerar pedido Odoo</button>
-          <span class="muted" data-group-hint>Selecione entregas do mesmo local (ainda sem pedido) para registrar a venda.</span>
-          <span class="muted forms-site-only-note">Somente no site</span>
         </div>`
       : '';
   return `
     <div class="stat-row stat-row--3">${stats(tab, data)}</div>
     <section class="card data-results agro-panel">
       <div class="forms-filters">
-        <label class="forms-filter-search">Busca
+        ${
+          tab === 'entrega'
+            ? ''
+            : `<label class="forms-filter-search">Busca
           <input data-filter placeholder="Propriedade, produto, talhão, custo ou comprador" />
-        </label>
+        </label>`
+        }
+        ${deliveryFilters}
         ${groupBar}
       </div>
-      ${rows?.length ? listHtml(tab, data) : `<p class="muted">${escapeHtml(emptyLabel(tab))}</p>`}
+      ${rows?.length ? listHtml(tab, data) : `<p class="muted">${escapeHtml(emptyLabel(tab, rawData))}</p>`}
     </section>`;
 }

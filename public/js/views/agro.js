@@ -14,6 +14,8 @@ import {
   syncQtyPriceTotal,
 } from './agro-editor.js';
 import { AGRO_TABS, bodyHtml, shell, tabMeta } from './agro-list.js';
+import { defaultDeliveryFilters, readDeliveryFilters } from './agro-delivery-filters.js';
+import { closeDateRangePicker, openDateRangePicker } from '../date-range-picker.js';
 import { openAgroPresets } from './agro-presets.js';
 import { renderAgroDashboard, stopAgroDashboard } from './agro-dashboard.js';
 import { renderAgroSettings } from './agro-settings.js';
@@ -31,12 +33,14 @@ const OPERATIONAL = new Set(['plantio', 'colheita', 'entrega', 'vendas', 'custos
 let snapshot = null;
 let currentTab = 'dashboard';
 let editor = null;
+let deliveryFilters = defaultDeliveryFilters();
 
 export function agroTabFromSlug(slug) {
   return AGRO_TABS.find((tab) => tab.slug === slug || tab.id === slug)?.id || 'dashboard';
 }
 
 export function closeAgroModal() {
+  closeDateRangePicker();
   const modal = document.getElementById('agro-modal');
   if (!modal) return;
   modal.hidden = true;
@@ -163,18 +167,24 @@ function bind(root) {
   if (root.dataset.agroBound === '1') return;
   root.dataset.agroBound = '1';
   root.addEventListener('input', (event) => {
-    if (event.target.matches('[data-filter]')) {
-      const query = event.target.value.trim().toLowerCase();
-      root.querySelectorAll('[data-search]').forEach((row) => {
-        row.hidden = Boolean(query) && !row.dataset.search.includes(query);
-      });
-      return;
-    }
+    if (event.target.matches('[data-filter]')) applySearch(root, event.target.value);
   });
   root.addEventListener('change', (event) => {
     if (event.target.matches('[data-group-delivery]')) syncGroupSaleButton(root);
+    if (event.target.matches('[data-delivery-filter]')) {
+      deliveryFilters = readDeliveryFilters(root, deliveryFilters);
+      repaintBody(root);
+    }
   });
   root.addEventListener('click', (event) => {
+    const period = event.target.closest('#agro-delivery-period');
+    if (period) {
+      openDateRangePicker(period, deliveryFilters, ({ from, to }) => {
+        deliveryFilters = { ...deliveryFilters, from, to };
+        repaintBody(root);
+      });
+      return;
+    }
     const presets = event.target.closest('[data-presets]');
     if (presets) {
       openAgroPresets(currentTab).catch((error) =>
@@ -218,6 +228,31 @@ function bind(root) {
   });
 }
 
+function applySearch(root, value) {
+  const query = String(value || '').trim().toLowerCase();
+  root.querySelectorAll('[data-search]').forEach((row) => {
+    row.hidden = Boolean(query) && !row.dataset.search.includes(query);
+  });
+}
+
+function paintBody(root, keepSearch) {
+  const body = root.querySelector('#agro-body');
+  if (!body || !snapshot) return;
+  closeDateRangePicker();
+  const search = keepSearch ? body.querySelector('[data-filter]')?.value || '' : '';
+  body.innerHTML = bodyHtml(currentTab, snapshot, { deliveryFilters });
+  const input = body.querySelector('[data-filter]');
+  if (input && search) {
+    input.value = search;
+    applySearch(root, search);
+  }
+}
+
+function repaintBody(root, { keepSearch = true } = {}) {
+  paintBody(root, keepSearch);
+  if (currentTab === 'vendas') syncGroupSaleButton(root);
+}
+
 async function openAgroSaleInOdoo(odooId) {
   const id = String(odooId || '').trim();
   if (!id) return;
@@ -243,21 +278,10 @@ function selectedGroupDeliveries(root) {
 
 function syncGroupSaleButton(root) {
   const button = root.querySelector('[data-group-sale]');
-  const hint = root.querySelector('[data-group-hint]');
   if (!button) return;
   const selected = selectedGroupDeliveries(root);
   const partners = [...new Set(selected.map((item) => item.partnerId).filter(Boolean))];
-  const ok = selected.length > 0 && partners.length === 1;
-  button.disabled = !ok;
-  if (hint) {
-    if (!selected.length) {
-      hint.textContent = 'Selecione entregas do mesmo local (ainda sem pedido).';
-    } else if (partners.length > 1) {
-      hint.textContent = 'Selecione apenas um local de entrega por vez.';
-    } else {
-      hint.textContent = `${selected.length} entrega(s) pronta(s) para gerar um pedido no Odoo.`;
-    }
-  }
+  button.disabled = !(selected.length > 0 && partners.length === 1);
 }
 
 async function groupSelectedDeliveries(root) {
@@ -312,15 +336,8 @@ function takePending(tab) {
 function updateToolbar(root) {
   const meta = tabMeta(currentTab);
   const title = root.querySelector('.page-head h1');
-  const lead = root.querySelector('.page-head .muted');
   const actions = root.querySelector('.forms-top-actions');
   if (title) title.textContent = meta.label;
-  if (lead) {
-    lead.textContent =
-      currentTab === 'dashboard'
-        ? `${meta.description}.`
-        : `${meta.description}. Os registros seguem a empresa ativa do Odoo.`;
-  }
   if (!actions) return;
   if (currentTab === 'configuracoes') {
     actions.innerHTML = `
@@ -335,9 +352,7 @@ function updateToolbar(root) {
   }
   actions.removeAttribute('id');
   if (currentTab === 'vendas') {
-    actions.innerHTML = `
-      <span class="muted forms-site-only-note">Somente no site — não aparece no Bot</span>
-      <a class="btn-ghost" href="#/agro/entrega">Ir para Entrega</a>`;
+    actions.innerHTML = `<a class="btn-ghost" href="#/agro/entrega">Ir para Entrega</a>`;
     return;
   }
   const presets =
@@ -381,8 +396,7 @@ export async function renderAgro(root, tab = 'dashboard', token = getNavToken(),
     }
   }
   if (!isNavActive(token)) return;
-  if (body) body.innerHTML = bodyHtml(currentTab, snapshot);
-  if (currentTab === 'vendas') syncGroupSaleButton(root);
+  repaintBody(root, { keepSearch: false });
   const pending = takePending(currentTab);
   if (!pending) return;
   if (pending.tab === 'colheita') openEditor('colheita', { plantingId: pending.plantingId });

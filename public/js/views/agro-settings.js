@@ -240,7 +240,6 @@ function deliveryPointsCard() {
       <div class="agro-settings-head">
         <div>
           <h2 class="section-title">Locais de entrega</h2>
-          <p class="muted">Lista curta para a entrega e o Bot (Sacolão, escolas, Coara…). No Odoo, cada local precisa de CNPJ/CPF, endereço e dados fiscais para emitir NF.</p>
         </div>
         <button class="btn agro-mini" type="button" data-settings-new="deliveryPoint">Novo local</button>
       </div>

@@ -1,5 +1,6 @@
 import { listCosts } from './agro-costs.js';
 import { listDeliveries, listHarvests, listPlantingEstimates, listPlantings } from './agro-model.js';
+import { type DatePeriod, inPeriod, periodFromMonth } from './date-period.js';
 import { ensureAgroSchema } from './agro-schema.js';
 import { many } from './db.js';
 import { DEFAULT_COMPANY_ODOO_ID, listCompanies } from './forms-companies.js';
@@ -7,14 +8,6 @@ import { DEFAULT_COMPANY_ODOO_ID, listCompanies } from './forms-companies.js';
 export type AgroDashBar = { label: string; value: number; unit?: string };
 export type AgroDashSeries = { label: string; revenue: number; expense: number };
 export type AgroDashboardPayload = Awaited<ReturnType<typeof agroDashboard>>;
-
-function inPeriod(iso: string, month: number, year: number): boolean {
-  if (!iso || iso.length < 7) return false;
-  const y = Number(iso.slice(0, 4));
-  if (month === 0) return y === year;
-  const m = Number(iso.slice(5, 7));
-  return y === year && m === month;
-}
 
 /** Rótulo legível nos gráficos: sigla · nome quando ambos existem. */
 function productLabel(name: string, sigla: string): string {
@@ -159,28 +152,23 @@ function forecastContactsFromTimeline(timeline: ForecastTimelineRow[]): Forecast
  */
 export async function agroDashboard(
   companyId: string,
-  month: number,
-  year: number,
+  period: DatePeriod,
   productId = '',
   producerId = '',
 ) {
   const activeId = String(companyId || '').trim() || DEFAULT_COMPANY_ODOO_ID;
   if (activeId === DEFAULT_COMPANY_ODOO_ID) {
-    return agroDashboardConsolidated(month, year, productId, producerId);
+    return agroDashboardConsolidated(period, productId, producerId);
   }
-  return agroDashboardCompany(activeId, month, year, productId, producerId);
+  return agroDashboardCompany(activeId, period, productId, producerId);
 }
 
 async function agroDashboardConsolidated(
-  month: number,
-  year: number,
+  period: DatePeriod,
   productId = '',
   producerId = '',
 ) {
   await ensureAgroSchema();
-  const now = new Date();
-  const periodMonth = month >= 0 && month <= 12 ? month : now.getMonth() + 1;
-  const periodYear = year >= 2000 && year <= 2100 ? year : now.getFullYear();
 
   const rows = await many<{ company_odoo_id: string }>(
     `SELECT DISTINCT company_odoo_id FROM agro_plantings WHERE COALESCE(company_odoo_id, '') <> ''`,
@@ -191,11 +179,11 @@ async function agroDashboardConsolidated(
     companyIds.unshift(DEFAULT_COMPANY_ODOO_ID);
   }
   if (!companyIds.length) {
-    return agroDashboardCompany(DEFAULT_COMPANY_ODOO_ID, periodMonth, periodYear, productId, producerId);
+    return agroDashboardCompany(DEFAULT_COMPANY_ODOO_ID, period, productId, producerId);
   }
 
   const parts = await Promise.all(
-    companyIds.map((id) => agroDashboardCompany(id, periodMonth, periodYear, productId, producerId)),
+    companyIds.map((id) => agroDashboardCompany(id, period, productId, producerId)),
   );
   const first = parts[0];
   const summary = emptyAgroSummary();
@@ -246,7 +234,7 @@ async function agroDashboardConsolidated(
   return {
     companyId: DEFAULT_COMPANY_ODOO_ID,
     scope: 'all' as const,
-    period: { month: periodMonth, year: periodYear },
+    period,
     productId: String(productId || '').trim(),
     producerId: String(producerId || '').trim(),
     products: [...products.values()].sort((a, b) => a.label.localeCompare(b.label, 'pt-BR')),
@@ -286,15 +274,12 @@ async function agroDashboardConsolidated(
 
 async function agroDashboardCompany(
   companyId: string,
-  month: number,
-  year: number,
+  period: DatePeriod,
   productId = '',
   producerId = '',
 ) {
   await ensureAgroSchema();
   const now = new Date();
-  const periodMonth = month >= 0 && month <= 12 ? month : now.getMonth() + 1;
-  const periodYear = year >= 2000 && year <= 2100 ? year : now.getFullYear();
   const selectedProductId = String(productId || '').trim();
   const selectedProducerId = String(producerId || '').trim();
 
@@ -331,7 +316,7 @@ async function agroDashboardCompany(
 
   const avgPriceByProduct = new Map<string, { value: number; qty: number }>();
   for (const item of deliveries) {
-    if (!inPeriod(item.deliveredOn, periodMonth, periodYear)) continue;
+    if (!inPeriod(item.deliveredOn, period)) continue;
     const planting = plantingById.get(item.plantingId);
     if (!matchProduct(planting?.productId || '') || !matchProducer(planting?.producerId || '')) continue;
     const key = item.productName || item.plantingId;
@@ -379,7 +364,7 @@ async function agroDashboardCompany(
 estimatedQty += plantingEstimate;
     }
 
-    if (inPeriod(item.plantedOn, periodMonth, periodYear)) {
+    if (inPeriod(item.plantedOn, period)) {
       const planted = Number(item.plantedQty ?? plantingEstimate ?? 0);
       if (planted > 0) addMap(plantingByProduct, label, planted);
     }
@@ -399,7 +384,7 @@ estimatedQty += plantingEstimate;
     const planting = plantingById.get(line.plantingId);
     if (!matchProducer(line.producerId || planting?.producerId || '')) continue;
     if (!isActivePlanting(line.plantingStatus)) continue;
-    if (!inPeriod(line.forecastOn, periodMonth, periodYear)) continue;
+    if (!inPeriod(line.forecastOn, period)) continue;
     pushForecastRow({
       product: labelOf(line.productId, line.productName),
       productId: line.productId,
@@ -423,7 +408,7 @@ estimatedQty += plantingEstimate;
       if (!matchProduct(item.productId) || !matchProducer(item.producerId)) continue;
       if (!isActivePlanting(item.status)) continue;
       if (item.forecastQty == null || !item.forecastOn) continue;
-      if (!inPeriod(item.forecastOn, periodMonth, periodYear)) continue;
+      if (!inPeriod(item.forecastOn, period)) continue;
       if (estimateQtyByPlanting.has(item.id)) continue;
       pushForecastRow({
         product: labelOf(item.productId, item.productName),
@@ -445,7 +430,7 @@ estimatedQty += plantingEstimate;
 
   let harvestedQty = 0;
   for (const item of harvests) {
-    if (!inPeriod(item.harvestedOn, periodMonth, periodYear)) continue;
+    if (!inPeriod(item.harvestedOn, period)) continue;
     const planting = plantingById.get(item.plantingId);
     if (!matchProduct(planting?.productId || '') || !matchProducer(planting?.producerId || '')) continue;
     const qty = Number(item.quantity || 0);
@@ -460,7 +445,7 @@ estimatedQty += plantingEstimate;
   let deliveredQty = 0;
   let soldValue = 0;
   for (const item of deliveries) {
-    if (!inPeriod(item.deliveredOn, periodMonth, periodYear)) continue;
+    if (!inPeriod(item.deliveredOn, period)) continue;
     const planting = plantingById.get(item.plantingId);
     if (!matchProduct(planting?.productId || '') || !matchProducer(planting?.producerId || '')) continue;
     const qty = Number(item.quantity || 0);
@@ -474,7 +459,7 @@ estimatedQty += plantingEstimate;
 
   let productionCosts = 0;
   for (const item of costs) {
-    if (!inPeriod(item.costOn, periodMonth, periodYear)) continue;
+    if (!inPeriod(item.costOn, period)) continue;
     if (!matchPlot(item.plotId)) continue;
     const area = item.plotName || 'Sem talhão';
     const amount = item.totalValue != null ? item.totalValue : Number(item.quantity || 0);
@@ -588,7 +573,7 @@ estimatedQty += plantingEstimate;
   return {
     companyId,
     scope: 'entity' as const,
-    period: { month: periodMonth, year: periodYear },
+    period,
     productId: selectedProductId,
     producerId: selectedProducerId,
     products: [...productOptions.values()].sort((a, b) =>
@@ -667,6 +652,7 @@ export async function hubAgroDashboard(
   const now = new Date();
   const periodMonth = month >= 0 && month <= 12 ? month : now.getMonth() + 1;
   const periodYear = year >= 2000 && year <= 2100 ? year : now.getFullYear();
+  const period = periodFromMonth(periodMonth, periodYear);
 
   const companies = await listCompanies();
   const nameById = new Map(companies.map((item) => [item.id, item.name]));
@@ -695,7 +681,7 @@ export async function hubAgroDashboard(
   }> = [];
 
   for (const companyId of companyIds) {
-    const dash = await agroDashboardCompany(companyId, periodMonth, periodYear);
+    const dash = await agroDashboardCompany(companyId, period);
     const companyName = nameById.get(companyId) || `Empresa ${companyId}`;
     summary.plantedAreaHa += dash.summary.plantedAreaHa;
     summary.estimatedQty += dash.summary.estimatedQty;
