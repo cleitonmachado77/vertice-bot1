@@ -6,7 +6,7 @@ export function botActivityHtml() {
   return `
     <article class="card hub-dash-section hub-dash-wide hub-bot-activity" data-section="bot-activity">
       <div class="hub-dash-section-head">
-        <h3>Últimos envios pelo bot</h3>
+        <h3>Lançamentos</h3>
       </div>
       <ul class="hub-bot-list" id="hub-bot-list">
         <li class="hub-bot-empty">Carregando…</li>
