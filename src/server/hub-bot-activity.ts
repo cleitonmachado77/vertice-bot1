@@ -6,11 +6,10 @@ export type BotActivityItem = {
   company: string;
   form: string;
   summary: string;
-  recorded: boolean;
   completedAt: string;
 };
 
-/** Últimos formulários concluídos pelo WhatsApp e se viraram registro no Forms/Odoo. */
+/** Últimos formulários concluídos pelo WhatsApp. */
 export async function hubBotActivityPayload(companyOdooId?: string, limit = 8) {
   const rows = await many<{
     cycle_id: string;
@@ -48,7 +47,6 @@ export async function hubBotActivityPayload(companyOdooId?: string, limit = 8) {
     company: row.company,
     form: formLabel(row.form),
     summary: countsSummary(row.answers || '') || row.doc_titles || '',
-    recorded: Boolean(row.doc_titles),
     completedAt: row.completed_at,
   }));
   return { scope: companyOdooId ? 'entity' : 'all', items };

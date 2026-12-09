@@ -32,9 +32,7 @@ function itemHtml(item, showCompany) {
       <span class="hub-bot-when">${escapeHtml(whenLabel(item.completedAt))}</span>
       <span class="hub-bot-main">
         <strong>${escapeHtml(item.form)}</strong>
-        ${item.summary ? `<span class="hub-bot-summary">${escapeHtml(item.summary)}</span>` : ''}
-        ${item.recorded ? '' : '<span class="hub-bot-flag" title="O bot concluiu, mas nada foi lançado no Forms/Odoo">sem lançamento</span>'}
-      </span>
+        ${item.summary ? `<span class="hub-bot-summary">${escapeHtml(item.summary)}</span>` : ''}      </span>
       <span class="hub-bot-who">${escapeHtml(who || '—')}</span>
     </li>`;
 }

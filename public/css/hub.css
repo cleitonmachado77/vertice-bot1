@@ -375,16 +375,7 @@
 }
 .hub-bot-main { display: flex; flex-wrap: wrap; gap: 4px 8px; min-width: 0; }
 .hub-bot-main strong { font-weight: 600; color: var(--ink); }
-.hub-bot-summary { color: var(--ink-soft); }
-.hub-bot-flag {
-  padding: 0 8px;
-  border-radius: 999px;
-  background: color-mix(in srgb, var(--danger) 12%, transparent);
-  color: var(--danger);
-  font-size: 0.72rem;
-  font-weight: 600;
-}
-.hub-bot-who {
+.hub-bot-summary { color: var(--ink-soft); }.hub-bot-who {
   color: var(--muted);
   text-align: right;
   overflow: hidden;
