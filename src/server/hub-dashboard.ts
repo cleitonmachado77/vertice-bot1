@@ -1,6 +1,7 @@
 import { getSetting, many } from './db.js';
 import { json, route, type Ctx } from './http.js';
 import { requireAuth } from './auth.js';
+import { hubBotActivityPayload } from './hub-bot-activity.js';
 import { DEFAULT_COMPANY_ODOO_ID, getActiveCompanyId } from './forms-companies.js';
 import { listUomInfos, toKg, type UomInfo } from './forms-uom.js';
 import { odooConfigured, odooSearchRead } from './odoo-client.js';
@@ -580,6 +581,17 @@ export function registerHubDashboardRoutes(): void {
       json(ctx.res, 200, await hubDashboardPayload({ year, month, companyOdooId: companyScope(ctx, user) }));
     } catch (error) {
       const message = error instanceof Error ? error.message : 'Falha ao montar dashboard';
+      json(ctx.res, 500, { error: message });
+    }
+  });
+
+  route('GET', '/api/hub/bot-activity', async (ctx: Ctx) => {
+    const user = await requireAuth(ctx);
+    if (!user) return;
+    try {
+      json(ctx.res, 200, await hubBotActivityPayload(companyScope(ctx, user)));
+    } catch (error) {
+      const message = error instanceof Error ? error.message : 'Falha ao carregar envios do bot';
       json(ctx.res, 500, { error: message });
     }
   });

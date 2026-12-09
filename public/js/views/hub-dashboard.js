@@ -1,6 +1,7 @@
 import { api } from '../api.js';
 import { getActiveCompanyId, loadCompanies } from '../company-switcher.js';
 import { escapeHtml, statCard } from '../ui.js';
+import { botActivityHtml, loadBotActivity } from './hub-bot-activity.js';
 
 const MONTHS = [
   'Janeiro',
@@ -536,8 +537,10 @@ function paintBody(data, scope = 'hub') {
   if (!body) return;
   body.innerHTML =
     SECTIONS.map((def) => sectionHtml(def, data[def.id])).join('') +
-    stockHtml();
+    stockHtml() +
+    botActivityHtml();
   loadStock(body, scope).catch(() => {});
+  loadBotActivity(body, scope).catch(() => {});
 }
 
 function chartDefaults(Chart) {
