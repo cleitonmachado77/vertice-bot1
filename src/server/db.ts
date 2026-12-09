@@ -41,6 +41,11 @@ export async function withTransaction<T>(work: () => Promise<T>): Promise<T> {
   }
 }
 
+/** Trabalho em segundo plano não pode herdar o cliente da transação: ele é liberado no commit. */
+export function outsideTransaction<T>(work: () => T): T {
+  return transactionStorage.exit(work);
+}
+
 async function query(sql: string, params: unknown[]): Promise<pg.QueryResult> {
   const client = transactionStorage.getStore();
   return client ? client.query(sql, params) : getPool().query(sql, params);

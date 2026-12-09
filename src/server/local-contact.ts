@@ -77,7 +77,7 @@ export async function linkRemoteContact(input: {
 
   if (current) {
     if (current.name !== bestName || (input.phone && current.phone !== input.phone)) {
-      await run('UPDATE contacts SET name = $2, phone = COALESCE(NULLIF($3, ""), phone), updated_at = $4 WHERE id = $1', [
+      await run(`UPDATE contacts SET name = $2, phone = COALESCE(NULLIF($3, ''), phone), updated_at = $4 WHERE id = $1`, [
         input.remoteId,
         bestName,
         input.phone,

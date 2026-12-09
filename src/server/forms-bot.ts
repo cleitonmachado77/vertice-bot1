@@ -1,4 +1,4 @@
-import { getSetting, many, one, run } from './db.js';
+import { getSetting, many, one, outsideTransaction, run } from './db.js';
 import { zonedNow } from './clock.js';
 import {
   createFormDocument,
@@ -935,7 +935,7 @@ const materializeInflight = new Map<string, Promise<void>>();
 export function ensureCycleMaterialized(cycleId: string): Promise<void> {
   const current = materializeInflight.get(cycleId);
   if (current) return current;
-  const job = onQuestionnaireCycleCompleted(cycleId).finally(() => {
+  const job = outsideTransaction(() => onQuestionnaireCycleCompleted(cycleId)).finally(() => {
     materializeInflight.delete(cycleId);
   });
   materializeInflight.set(cycleId, job);

@@ -16,40 +16,60 @@ export async function syncContactsAndConversations(): Promise<{ contacts: number
   for (const row of contacts) {
     const mapped = mapContact(row);
     if (!mapped.id) continue;
-    const linked = await linkRemoteContact({
-      remoteId: mapped.id,
-      phone: mapped.phone,
-      remoteName: mapped.name,
-    });
-    await upsertContact({ ...mapped, name: linked.name });
+    await isolated(`contato ${mapped.id}`, () => syncContact(mapped));
   }
 
   const conversations = await nevoaList('/conversations');
   for (const row of conversations) {
     const mapped = mapConversation(row);
     if (!mapped.id) continue;
-    let contactName = mapped.contactName;
-    if (mapped.contactId) {
-      const linked = await linkRemoteContact({
-        remoteId: mapped.contactId,
-        phone: mapped.contactPhone,
-        remoteName: mapped.contactName,
-      });
-      contactName = linked.name;
-    }
-    const changed = await upsertConversation({ ...mapped, contactName, raw: row });
-    if (changed) await syncConversationMessages(mapped.id);
-    if (mapped.contactId) {
-      await attachLocalThread(mapped.id, mapped.contactId);
-      await insertContactIfMissing({
-        id: mapped.contactId,
-        name: contactName || mapped.contactPhone || 'Sem nome',
-        phone: mapped.contactPhone,
-      });
-    }
+    await isolated(`conversa ${mapped.id}`, () => syncConversation(mapped, row));
   }
 
   return { contacts: contacts.length, conversations: conversations.length };
+}
+
+/** Um registro com erro não pode travar o sync dos demais: é ele que entrega as mensagens ao bot. */
+async function isolated(label: string, work: () => Promise<void>): Promise<void> {
+  try {
+    await work();
+  } catch (error) {
+    console.error(`sincronização automática: ${label}: ${error instanceof Error ? error.message : error}`);
+  }
+}
+
+async function syncContact(mapped: ReturnType<typeof mapContact>): Promise<void> {
+  const linked = await linkRemoteContact({
+    remoteId: mapped.id,
+    phone: mapped.phone,
+    remoteName: mapped.name,
+  });
+  await upsertContact({ ...mapped, name: linked.name });
+}
+
+async function syncConversation(
+  mapped: ReturnType<typeof mapConversation>,
+  row: Record<string, unknown>,
+): Promise<void> {
+  let contactName = mapped.contactName;
+  if (mapped.contactId) {
+    const linked = await linkRemoteContact({
+      remoteId: mapped.contactId,
+      phone: mapped.contactPhone,
+      remoteName: mapped.contactName,
+    });
+    contactName = linked.name;
+  }
+  const changed = await upsertConversation({ ...mapped, contactName, raw: row });
+  if (changed) await syncConversationMessages(mapped.id);
+  if (mapped.contactId) {
+    await attachLocalThread(mapped.id, mapped.contactId);
+    await insertContactIfMissing({
+      id: mapped.contactId,
+      name: contactName || mapped.contactPhone || 'Sem nome',
+      phone: mapped.contactPhone,
+    });
+  }
 }
 
 export async function syncConversationMessages(conversationId: string): Promise<number> {
