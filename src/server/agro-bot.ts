@@ -14,6 +14,7 @@ import { saveCost } from './agro-costs.js';
 import { listPlantingEstimates, listPlantings, type AgroPlanting, type AgroProduct } from './agro-model.js';
 import { deleteAgroPreset, getAgroPresetById, type AgroPreset } from './agro-presets.js';
 import { isoDateWithinWindow } from './agro-rules.js';
+import { findCatalogProduct, fold } from './agro-match.js';
 import { enqueueOutbound } from './outbound-outbox.js';
 import { normalizeWhatsappPhone } from './phone.js';
 import { CONFIRM_QUESTION_BODY } from './forms-bot-fields.js';
@@ -180,30 +181,6 @@ async function notifyAgroMaterializeFailure(cycleId: string, reason: string): Pr
     origin: 'agent',
     raw: { source: 'agro-bot-materialize-fail', cycleId, reason },
   });
-}
-
-function fold(value: string): string {
-  return value
-    .toLowerCase()
-    .normalize('NFD')
-    .replace(/\p{M}/gu, '')
-    .replace(/\s+/g, ' ')
-    .trim();
-}
-
-function findCatalogProduct(products: AgroProduct[], raw: string): AgroProduct | undefined {
-  const needle = fold(raw);
-  if (!needle) return undefined;
-  const exact = products.find(
-    (item) => fold(item.name) === needle || fold(item.sigla || '') === needle,
-  );
-  if (exact) return exact;
-  return products.find(
-    (item) =>
-      (item.sigla && fold(item.sigla) === needle) ||
-      fold(item.name).includes(needle) ||
-      (item.sigla && needle.includes(fold(item.sigla))),
-  );
 }
 
 function plotMatches(planting: AgroPlanting, plotRaw: string): boolean {
@@ -442,6 +419,7 @@ async function saveDeliveryFromBot(
       partnerName: named,
       deliveredOn: agroAnswerDate(values.deliveredOn || '', today),
       quantity: values.quantity || '',
+      document: values.document || '',
       notes: values.notes || '',
     },
     existing?.id || '',

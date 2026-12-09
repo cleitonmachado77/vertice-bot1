@@ -9,6 +9,7 @@ import { registerFormsRoutes } from './forms-routes.js';
 import { registerAgroRoutes } from './agro-routes.js';
 import { registerHubDashboardRoutes } from './hub-dashboard.js';
 import { registerRoteiroRoutes } from './roteiro-routes.js';
+import { registerTtsRoutes } from './tts.js';
 import { startLiveSync } from './live-sync.js';
 import { startMessageWorker } from './message-worker.js';
 import { startOdooPullScheduler } from './odoo-scheduler.js';
@@ -30,6 +31,7 @@ registerFormsRoutes();
 registerAgroRoutes();
 registerHubDashboardRoutes();
 registerRoteiroRoutes();
+registerTtsRoutes();
 registerHookRoutes();
 
 const port = Number(env('PORT', '8787'));

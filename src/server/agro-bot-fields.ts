@@ -134,6 +134,11 @@ key: 'plantedQty',
       label: 'Área (talhão)',
       body: 'Qual a área de origem? (código, ex.: 1 ou A1 — opcional se só houver um plantio)',
     },
+    {
+      key: 'document',
+      label: 'Documento (NF / romaneio)',
+      body: 'Qual o documento da entrega? (NF, romaneio ou qualquer referência)',
+    },
     { key: 'notes', label: 'Observações', body: 'Alguma observação?' },
   ],
   agro_custo: [

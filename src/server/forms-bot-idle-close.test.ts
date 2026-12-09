@@ -141,6 +141,7 @@ test('regras do padrão e horário de silêncio', () => {
     idle_reminder_minutes: 10,
     idle_close_minutes: null,
     confirm_before_close: true,
+    audio_accessibility: false,
   });
   assert.equal(isQuietTime(23 * 60, '22:00-07:00'), true);
   assert.equal(isQuietTime(6 * 60 + 59, '22:00-07:00'), true);

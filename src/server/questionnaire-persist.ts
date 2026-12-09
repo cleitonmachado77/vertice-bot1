@@ -1,3 +1,5 @@
+import { checkAgroCatalogAnswers } from './agro-answer-check.js';
+import { isAgroBotKind } from './agro-bot-fields.js';
 import { withTransaction } from './db.js';
 import {
   FORMS_BOT_LINES_FIELD,
@@ -27,7 +29,16 @@ async function expandFormsCatalogAnswers(input: {
   companyOdooId?: string;
 }): Promise<ExtractedAnswer[]> {
   const kindRaw = String(input.formKind || '').trim();
-  if (!isFormKind(kindRaw) || !input.accepted.length) return input.accepted;
+  if (!input.accepted.length) return input.accepted;
+  if (isAgroBotKind(kindRaw)) {
+    return checkAgroCatalogAnswers({
+      kind: kindRaw,
+      companyOdooId: String(input.companyOdooId || '').trim(),
+      questions: input.questions,
+      accepted: input.accepted,
+    });
+  }
+  if (!isFormKind(kindRaw)) return input.accepted;
   const companyOdooId = String(input.companyOdooId || '').trim() || '1';
   const byId = new Map(input.questions.map((item) => [item.id, item]));
   const out: ExtractedAnswer[] = [];

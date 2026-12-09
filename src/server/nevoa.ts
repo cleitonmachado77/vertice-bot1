@@ -91,6 +91,20 @@ export async function sendWhatsappText(input: {
   });
 }
 
+/** Nota de voz (PTT). A URL precisa ser HTTPS pública: a Névoa baixa o arquivo. */
+export async function sendWhatsappVoice(input: {
+  phone: string;
+  url: string;
+  channelIntegrationId?: string;
+}): Promise<unknown> {
+  return nevoaRequest('POST', '/messages', {
+    phone: input.phone,
+    type: 'VOICE',
+    media: { url: input.url },
+    ...(input.channelIntegrationId ? { channelIntegrationId: input.channelIntegrationId } : {}),
+  });
+}
+
 export async function listTemplates(channelIntegrationId: string): Promise<unknown> {
   const query = channelIntegrationId
     ? `?channelIntegrationId=${encodeURIComponent(channelIntegrationId)}`

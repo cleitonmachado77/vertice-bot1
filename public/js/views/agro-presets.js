@@ -33,13 +33,31 @@ function openModal() {
   document.body.classList.add('agro-modal-open');
 }
 
+/** Cada carga recebe um número; respostas antigas não sobrescrevem o que o usuário abriu depois. */
+let loadSeq = 0;
+
 async function load(kind) {
   return api(`/api/agro/presets?kind=${encodeURIComponent(kind)}`);
 }
 
-export async function openAgroPresets(tab) {
+async function reloadList(tab) {
+  const seq = ++loadSeq;
   const pack = await load(tab);
+  if (seq !== loadSeq || document.getElementById('agro-modal')?.hidden) return;
   paintList(tab, pack);
+}
+
+export async function openAgroPresets(tab) {
+  ensureModal().querySelector('#agro-editor').innerHTML = `
+    <header class="forms-editor-head"><div><h2>Padrões</h2></div></header>
+    <p class="muted">Carregando padrões…</p>`;
+  openModal();
+  try {
+    await reloadList(tab);
+  } catch (error) {
+    closeModal();
+    throw error;
+  }
 }
 
 function paintList(tab, pack) {
@@ -92,6 +110,7 @@ function paintList(tab, pack) {
 }
 
 function paintEditor(tab, pack, preset) {
+  loadSeq += 1;
   const editor = document.querySelector('#agro-editor');
   const visible = new Set(preset?.visible || (pack.fields || []).map((field) => field.key));
   const header = preset?.header || {};
@@ -131,6 +150,10 @@ function paintEditor(tab, pack, preset) {
           <label class="forms-preset-show">
             <input type="checkbox" name="confirm_before_close" value="1" ${preset?.bot_rules?.confirm_before_close ? 'checked' : ''}>
             <span>Pedir confirmação antes de registrar</span>
+          </label>
+          <label class="forms-preset-show">
+            <input type="checkbox" name="audio_accessibility" value="1" ${preset?.bot_rules?.audio_accessibility ? 'checked' : ''}>
+            <span>Acessibilidade: enviar as mensagens também em áudio</span>
           </label>
           ${preset ? '<button class="btn" type="button" data-preset-send-form>Enviar agora</button>' : ''}
         </div>
@@ -272,7 +295,10 @@ async function savePreset(event, tab, pack, preset) {
     bot_template_id: String(data.get('bot_template_id') || ''),
     bot_frequency: String(data.get('bot_frequency') || 'weekdays'),
     bot_send_time: String(data.get('bot_send_time') || '13:30'),
-    bot_rules: { confirm_before_close: data.get('confirm_before_close') === '1' },
+    bot_rules: {
+      confirm_before_close: data.get('confirm_before_close') === '1',
+      audio_accessibility: data.get('audio_accessibility') === '1',
+    },
   };
   const button = form.querySelector('[type=submit]');
   button.disabled = true;
@@ -280,7 +306,7 @@ async function savePreset(event, tab, pack, preset) {
     if (preset?.id) await api(`/api/agro/presets/${encodeURIComponent(preset.id)}`, { method: 'PUT', body });
     else await api('/api/agro/presets', { method: 'POST', body });
     toast('Padrão salvo');
-    paintList(tab, await load(tab));
+    await reloadList(tab);
   } catch (error) {
     toast(error.message || 'Não foi possível salvar o padrão', { tone: 'error' });
     button.disabled = false;
@@ -305,7 +331,7 @@ async function removePreset(tab, id) {
   try {
     await api(`/api/agro/presets/${encodeURIComponent(id)}`, { method: 'DELETE' });
     toast('Padrão excluído');
-    paintList(tab, await load(tab));
+    await reloadList(tab);
   } catch (error) {
     toast(error.message || 'Falha ao excluir', { tone: 'error' });
   }

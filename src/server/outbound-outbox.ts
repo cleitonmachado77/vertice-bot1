@@ -1,4 +1,5 @@
 import { randomUUID } from 'node:crypto';
+import { sendAccessibleAudio } from './bot-accessibility.js';
 import { many, one, run, withTransaction } from './db.js';
 import { moveContact } from './local-contact.js';
 import { NevoaError, sendWhatsappTemplate, sendWhatsappText } from './nevoa.js';
@@ -99,6 +100,7 @@ export async function processNextOutbound(): Promise<boolean> {
   } catch (error) {
     await markOutboundUncertain(job, response, error);
   }
+  await sendAccessibleAudio(job);
   return true;
 }
 

@@ -8,12 +8,15 @@ export type FormsBotRules = {
   idle_close_minutes: number | null;
   /** Mostra o resumo e pede “sim / corrigir” antes de gerar o registro. */
   confirm_before_close: boolean;
+  /** Acessibilidade: cada mensagem do Bot sai em texto e também em áudio (nota de voz). */
+  audio_accessibility: boolean;
 };
 
 export const DEFAULT_FORMS_BOT_RULES: FormsBotRules = {
   idle_reminder_minutes: null,
   idle_close_minutes: null,
   confirm_before_close: false,
+  audio_accessibility: false,
 };
 
 export const IDLE_REMINDER_SETTING = 'forms_bot_idle_reminder_minutes';
@@ -38,6 +41,7 @@ export function sanitizeFormsBotRules(raw: unknown): FormsBotRules {
     idle_reminder_minutes: minutesOrNull(src.idle_reminder_minutes),
     idle_close_minutes: minutesOrNull(src.idle_close_minutes),
     confirm_before_close: Boolean(src.confirm_before_close),
+    audio_accessibility: Boolean(src.audio_accessibility),
   };
 }
 

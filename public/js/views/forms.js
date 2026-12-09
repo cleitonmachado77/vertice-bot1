@@ -1,5 +1,6 @@
 import { api } from '../api.js';
 import { formsHomeHash, isRsuDashboardAvailable } from '../company-switcher.js';
+import { formatRangeLabel, openDateRangePicker, rangeTriggerHtml } from '../date-range-picker.js';
 import { odooLabelPt } from '../odoo-pt.js';
 import { createPoll, escapeHtml, formatSyncError, toast, viewLoading } from '../ui.js';
 import { getNavToken, isNavActive } from '../nav.js';
@@ -116,7 +117,7 @@ export function segmentFromTab(tabId) {
 let schemaCache = null;
 let catalogCache = { products: [], partners: [], refs: {}, at: 0 };
 /** Filtros da lista de registros (persistem entre refreshes da mesma aba). */
-let listFilters = { q: '', partner: '', date: '', kind: '' };
+let listFilters = { q: '', partner: '', from: '', to: '', kind: '' };
 /** Itens da lista atual — soft refresh atualiza sem remontar o shell (evita piscar). */
 let listSession = { kind: '', tabId: '', segment: '', items: [], schema: null, catalog: null, token: null };
 /** Poll da lista enquanto a aba Forms (recebimento/entrega/vendas/…) está aberta. */
@@ -370,7 +371,7 @@ function paintBody(body, kind, schema, catalog, items, editing) {
   document.querySelectorAll('body > #forms-modal').forEach((el) => el.remove());
   document.body.classList.remove('forms-modal-open');
   if (listFilters.kind !== kind) {
-    listFilters = { q: '', partner: '', date: '', kind };
+    listFilters = { q: '', partner: '', from: '', to: '', kind };
   }
   const filtered = filterItems(items, schema, kind, listFilters);
   const filterCfg = listFilterConfig(kind);
@@ -415,19 +416,9 @@ function paintBody(body, kind, schema, catalog, items, editing) {
                       .join('')}
                   </select>
                 </label>
-                <label class="forms-filter-date">
-                  <span class="sr-only">Data</span>
-                  <input
-                    type="text"
-                    id="forms-filter-date"
-                    placeholder="dd/mm/aaaa"
-                    inputmode="numeric"
-                    autocomplete="off"
-                    data-date-br="1"
-                    maxlength="10"
-                    value="${escapeHtml(toDisplayDate(listFilters.date || ''))}"
-                  />
-                </label>`
+                <div class="forms-filter-period" aria-label="Período">
+                  ${rangeTriggerHtml('forms-filter-period', listFilters)}
+                </div>`
               : ''
           }
         </div>
@@ -541,8 +532,10 @@ function filterItems(items, schema, kind, filters) {
     .trim()
     .toLowerCase();
   const partner = String(filters?.partner || '').trim().toLowerCase();
-  const dateIso = toIsoDate(String(filters?.date || '').trim());
-  const dateReady = /^\d{4}-\d{2}-\d{2}$/.test(dateIso);
+  const from = filters?.from || '';
+  const to = filters?.to || '';
+  const dateReady = Boolean(from && to);
+  const inRange = (value) => Boolean(value) && value >= from && value <= to;
   return items.filter((item) => {
     if (partner && cfg.selectKey) {
       const value = String(item.header?.[cfg.selectKey] || '')
@@ -552,10 +545,9 @@ function filterItems(items, schema, kind, filters) {
     }
     if (dateReady) {
       if (cfg.dateMode === 'updated') {
-        const updated = itemFilterDate(item.updated_at);
-        if (updated !== dateIso) return false;
+        if (!inRange(itemFilterDate(item.updated_at))) return false;
       } else if (cfg.dateKeys?.length) {
-        const hit = cfg.dateKeys.some((key) => itemFilterDate(item.header?.[key]) === dateIso);
+        const hit = cfg.dateKeys.some((key) => inRange(itemFilterDate(item.header?.[key])));
         if (!hit) return false;
       }
     }
@@ -649,13 +641,14 @@ function bindFilters(root, kind, schema, catalog, items, token) {
   rememberListSession(kind, schema, catalog, items, token);
   const qInput = root.querySelector('#forms-filter-q');
   const partnerSelect = root.querySelector('#forms-filter-partner');
-  const dateInput = root.querySelector('#forms-filter-date');
+  const periodButton = root.querySelector('#forms-filter-period');
   const apply = () => {
     const sess = listSession;
     listFilters = {
       q: qInput?.value || '',
       partner: partnerSelect?.value || '',
-      date: dateInput?.value || '',
+      from: listFilters.from || '',
+      to: listFilters.to || '',
       kind: sess.kind || kind,
     };
     const filtered = filterItems(sess.items, sess.schema || schema, sess.kind || kind, listFilters);
@@ -678,15 +671,19 @@ function bindFilters(root, kind, schema, catalog, items, token) {
           : `${filtered.length} de ${sess.items.length} item(ns)`;
     }
   };
-  if (dateInput) bindDateInputs(dateInput.closest('#forms-filters') || root);
   if (qInput?.dataset.boundFilters === '1') return;
   if (qInput) qInput.dataset.boundFilters = '1';
   if (partnerSelect) partnerSelect.dataset.boundFilters = '1';
-  if (dateInput) dateInput.dataset.boundFilters = '1';
   qInput?.addEventListener('input', apply);
   partnerSelect?.addEventListener('change', apply);
-  dateInput?.addEventListener('input', apply);
-  dateInput?.addEventListener('change', apply);
+  periodButton?.addEventListener('click', () => {
+    openDateRangePicker(periodButton, listFilters, ({ from, to }) => {
+      listFilters = { ...listFilters, from, to };
+      const label = periodButton.querySelector('span');
+      if (label) label.textContent = formatRangeLabel(from, to);
+      apply();
+    });
+  });
 }
 
 function statusOptions(schema, kind) {
@@ -1042,6 +1039,10 @@ function botRulesHtml(rules = {}) {
               <input type="checkbox" name="bot_confirm_before_close" value="1"${rules.confirm_before_close ? ' checked' : ''} />
               <span>Pedir confirmação antes de registrar (resumo + “sim / corrigir”)</span>
             </label>
+            <label class="forms-preset-show">
+              <input type="checkbox" name="bot_audio_accessibility" value="1"${rules.audio_accessibility ? ' checked' : ''} />
+              <span>Acessibilidade: enviar as mensagens também em áudio</span>
+            </label>
           </fieldset>`;
 }
 
@@ -1054,6 +1055,7 @@ function collectBotRules(data) {
     idle_reminder_minutes: minutes('bot_idle_reminder_minutes'),
     idle_close_minutes: minutes('bot_idle_close_minutes'),
     confirm_before_close: data.get('bot_confirm_before_close') === '1',
+    audio_accessibility: data.get('bot_audio_accessibility') === '1',
   };
 }
 

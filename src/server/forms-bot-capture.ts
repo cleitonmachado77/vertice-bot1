@@ -8,6 +8,8 @@ import {
 import { FARDO_PRODUCTION_PRESET_ID, fardoClarification, interpretFardoRuns, type FardoRun } from './fardo-counts.js';
 import { answerFardoEntrega } from './fardo-entrega.js';
 import { answerFardoSale } from './fardo-sale.js';
+import { agroSuggestionPrompt } from './agro-answer-check.js';
+import { isAgroBotKind } from './agro-bot-fields.js';
 import { isFormsBotQuestionnaire } from './forms-bot-agenda.js';
 import {
   buildFormsBotGuidedPrompt,
@@ -177,6 +179,12 @@ export async function missingPromptFor(
     if (isConfirmQuestion(missing[0])) return confirmPromptText(questionnaire.questions, answers);
     const guided = await buildFormsBotGuidedPrompt({ questionnaire, questions: missing });
     if (guided.trim()) return guided;
+  }
+  if (isAgroBotKind(questionnaire.formKind)) {
+    const rejected = missing.find((question) => markedAnswerFor(question, answers));
+    if (rejected) {
+      return agroSuggestionPrompt(questionnaire.companyOdooId, rejected, markedAnswerFor(rejected, answers));
+    }
   }
   return missing.map((item, index) => `${index + 1}) ${item.body}`).join('\n');
 }

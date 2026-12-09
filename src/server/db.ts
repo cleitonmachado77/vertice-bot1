@@ -336,6 +336,12 @@ const SCHEMA = `
     created_at TIMESTAMPTZ NOT NULL DEFAULT NOW(),
     updated_at TIMESTAMPTZ NOT NULL DEFAULT NOW()
   );
+  CREATE TABLE IF NOT EXISTS tts_audio (
+    id TEXT PRIMARY KEY,
+    bytes BYTEA NOT NULL,
+    created_at TIMESTAMPTZ NOT NULL DEFAULT NOW()
+  );
+  CREATE INDEX IF NOT EXISTS idx_tts_audio_created ON tts_audio(created_at);
   CREATE TABLE IF NOT EXISTS forms_documents (
     id TEXT PRIMARY KEY,
     kind TEXT NOT NULL,
@@ -867,6 +873,8 @@ async function seedSettings(): Promise<void> {
     questionnaire_template_id: '',
     first_contact_template_id: '',
     agent_transcribe_model: env('OPENAI_TRANSCRIBE_MODEL', 'whisper-1'),
+    agent_tts_model: env('OPENAI_TTS_MODEL', 'gpt-4o-mini-tts'),
+    agent_tts_voice: env('OPENAI_TTS_VOICE', 'coral'),
     odoo_url: env('ODOO_URL', 'https://www.reciclarenda.com.br'),
     odoo_db: env('ODOO_DB', ''),
     odoo_login: env('ODOO_LOGIN', ''),
