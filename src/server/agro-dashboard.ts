@@ -283,14 +283,21 @@ async function agroDashboardCompany(
   const selectedProductId = String(productId || '').trim();
   const selectedProducerId = String(producerId || '').trim();
 
-  const [plantings, harvests, deliveries, costs, estimates, companies] = await Promise.all([
-    listPlantings(companyId),
-    listHarvests(companyId),
-    listDeliveries(companyId),
-    listCosts(companyId),
-    listPlantingEstimates(companyId),
-    listCompanies(),
-  ]);
+  const [plantings, harvests, deliveries, costs, estimates, companies, registeredProducers] =
+    await Promise.all([
+      listPlantings(companyId),
+      listHarvests(companyId),
+      listDeliveries(companyId),
+      listCosts(companyId),
+      listPlantingEstimates(companyId),
+      listCompanies(),
+      many<{ id: string; name: string }>(
+        `SELECT id, name FROM agro_producers
+         WHERE company_odoo_id = $1 AND active = 1
+         ORDER BY name ASC`,
+        [companyId],
+      ),
+    ]);
   const companyName = companies.find((c) => c.id === companyId)?.name || '';
   const { siglaByProductId, salesPriceByProductId } = await loadProductMeta(
     plantings.map((item) => item.productId),
@@ -477,9 +484,16 @@ estimatedQty += plantingEstimate;
     }))
     .sort((a, b) => b.revenue - a.revenue || a.label.localeCompare(b.label, 'pt-BR'));
 
-  // Filtro só com culturas e produtores que têm plantio nesta empresa (não o catálogo inteiro).
+  // Culturas: só as que têm plantio. Produtores: o cadastro inteiro da cooperativa.
   const productOptions = new Map<string, { id: string; name: string; sigla: string; label: string }>();
   const producerOptions = new Map<string, { id: string; name: string }>();
+  for (const producer of registeredProducers) {
+    if (!producer.id || producerOptions.has(producer.id)) continue;
+    producerOptions.set(producer.id, {
+      id: producer.id,
+      name: producer.name || 'Produtor sem nome',
+    });
+  }
   for (const item of plantings) {
     if (item.productId && !productOptions.has(item.productId)) {
       productOptions.set(item.productId, {
