@@ -194,10 +194,13 @@ export function agroTabKind(tab: string): AgroBotKind {
 
 /** “hoje”, “12/11/2026” ou AAAA-MM-DD. */
 export function agroAnswerDate(value: string, today: string): string {
-  const raw = String(value || '').trim().toLowerCase();
+  const raw = String(value || '').trim().toLowerCase().replace(/\s+/g, '');
   if (!raw || raw === 'hoje') return today;
-  const br = /^(\d{1,2})\/(\d{1,2})\/(\d{4})$/.exec(raw);
-  if (br) return `${br[3]}-${br[2].padStart(2, '0')}-${br[1].padStart(2, '0')}`;
+  const br = /^(\d{1,2})[/.-](\d{1,2})[/.-](\d{2}|\d{4})$/.exec(raw);
+  if (br) {
+    const year = br[3].length === 2 ? `20${br[3]}` : br[3];
+    return `${year}-${br[2].padStart(2, '0')}-${br[1].padStart(2, '0')}`;
+  }
   return raw.slice(0, 10);
 }
 

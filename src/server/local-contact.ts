@@ -164,4 +164,31 @@ async function reassign(fromId: string, toId: string): Promise<void> {
   );
   await run('DELETE FROM questionnaire_assignments WHERE contact_id = $1', [fromId]);
   await run('UPDATE questionnaire_cycles SET contact_id = $1 WHERE contact_id = $2', [toId, fromId]);
+  await reassignPresetRecipients(fromId, toId);
+}
+
+/** Destinatários dos padrões guardam o ID do contato em texto/JSON. */
+async function reassignPresetRecipients(fromId: string, toId: string): Promise<void> {
+  const quotedFrom = JSON.stringify(fromId);
+  const quotedTo = JSON.stringify(toId);
+  await run('UPDATE forms_presets SET bot_contact_id = $1 WHERE bot_contact_id = $2', [toId, fromId]);
+  await run(
+    `UPDATE forms_presets SET bot_also_contact_ids = replace(bot_also_contact_ids, $2, $1)
+     WHERE position($2 in bot_also_contact_ids) > 0`,
+    [quotedTo, quotedFrom],
+  );
+  const agro = await one<{ presets: string | null; producers: string | null }>(
+    `SELECT to_regclass('agro_presets')::text AS presets, to_regclass('agro_producers')::text AS producers`,
+  );
+  if (agro?.producers) {
+    await run('UPDATE agro_producers SET contact_id = $1 WHERE contact_id = $2', [toId, fromId]);
+  }
+  if (agro?.presets) {
+    await run('UPDATE agro_presets SET bot_contact_id = $1 WHERE bot_contact_id = $2', [toId, fromId]);
+    await run(
+      `UPDATE agro_presets SET bot_contact_ids = replace(bot_contact_ids, $2, $1)
+       WHERE position($2 in bot_contact_ids) > 0`,
+      [quotedTo, quotedFrom],
+    );
+  }
 }

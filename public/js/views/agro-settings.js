@@ -68,6 +68,10 @@ function producerForm(item) {
           </select>
         </label>
       </div>
+      <label class="forms-preset-show">
+        <input type="checkbox" name="audioAccessibility" value="1" ${item?.audioAccessibility ? 'checked' : ''}>
+        <span>Acessibilidade: enviar as mensagens do Vértice Bot também em áudio</span>
+      </label>
       ${actions(item?.id ? removeButton() : '')}
     </form>`;
 }
@@ -307,7 +311,7 @@ function producerCard(producer) {
       <header class="agro-producer-head">
         <div>
           <h3>${escapeHtml(producer.name)}</h3>
-          <p class="agro-sub">${escapeHtml(place(producer.city, producer.state))} · Área total ${ha(producer.totalArea)} · Contato ${escapeHtml(producer.phone || '—')}</p>
+          <p class="agro-sub">${escapeHtml(place(producer.city, producer.state))} · Área total ${ha(producer.totalArea)} · Contato ${escapeHtml(producer.phone || '—')}${producer.audioAccessibility ? ' · Recebe áudio' : ''}</p>
         </div>
         <div class="agro-actions">
           ${tel ? `<a class="btn-ghost agro-mini" href="${escapeHtml(tel)}">Ligar</a>` : ''}

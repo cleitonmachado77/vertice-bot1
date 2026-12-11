@@ -451,7 +451,7 @@ async function answerInboundTransaction(input: AnswerInboundInput): Promise<Agen
                     String(cycle.questionnaire.companyOdooId || '').trim() ||
                     getSetting('odoo_active_company_id', '1') ||
                     '1';
-                  const agroList = await formatAgroCatalogList(companyId, agroAsk);
+                  const agroList = await formatAgroCatalogList(companyId, agroAsk, contactId);
                   await rememberCyclePrompt(
                     cycle.cycle.id,
                     cycle.missing[0]?.id || cycle.questionnaire.questions[0]?.id || '',

@@ -7,6 +7,8 @@ test('datas do WhatsApp do Agro viram o formato do registro', () => {
   assert.equal(agroAnswerDate('hoje', '2026-11-12'), '2026-11-12');
   assert.equal(agroAnswerDate('12/11/2026', '2026-11-01'), '2026-11-12');
   assert.equal(agroAnswerDate('2026-11-03', '2026-11-01'), '2026-11-03');
+  assert.equal(agroAnswerDate('16/12/26', '2026-11-01'), '2026-12-16');
+  assert.equal(agroAnswerDate('16 /12/26', '2026-11-01'), '2026-12-16');
   assert.equal(agroAnswerYes('Sim'), true);
   assert.equal(agroAnswerYes('não'), false);
   assert.equal(isAgroBotKind('agro_entrega'), true);

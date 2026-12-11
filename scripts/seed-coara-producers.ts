@@ -178,12 +178,7 @@ try {
     }
   }
 
-  const example = await one<{ id: string }>(
-    `SELECT contact_id AS id FROM agro_producers
-     WHERE company_odoo_id = $1 AND lower(name) = 'wagner' AND active = 1`,
-    [COMPANY_ID],
-  );
-  const recipients = [...new Set([...(example?.id ? [example.id] : []), ...contactIds])];
+  const recipients = [...new Set(contactIds)];
 
   for (const kind of ['agro_plantio', 'agro_colheita', 'agro_entrega', 'agro_custo']) {
     const presets = await listAgroPresets(COMPANY_ID, kind);
@@ -197,12 +192,12 @@ try {
           header: preset.header,
           visible: preset.visible,
           bot_enabled: true,
-          bot_frequency: preset.bot_frequency,
+          bot_frequency: 'weekdays',
           bot_weekday: preset.bot_weekday,
           bot_send_time: preset.bot_send_time,
           bot_template_id: preset.bot_template_id,
           bot_contact_ids: recipients,
-          bot_rules: preset.bot_rules,
+          bot_rules: { ...preset.bot_rules, audio_accessibility: false },
         },
         preset.id,
       );

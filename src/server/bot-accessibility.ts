@@ -1,4 +1,5 @@
-import { many } from './db.js';
+import { ensureAgroSchema } from './agro-schema.js';
+import { many, one } from './db.js';
 import { parseFormsBotRules } from './forms-bot-rules.js';
 import { sendWhatsappVoice } from './nevoa.js';
 import { speechAudioUrl } from './tts.js';
@@ -48,17 +49,29 @@ function presetIds(questionnaireIds: string[], prefix: string): string[] {
   return questionnaireIds.filter((id) => id.startsWith(prefix)).map((id) => id.slice(prefix.length));
 }
 
+/** No Agro a acessibilidade é do produtor (Configurações), não do padrão. */
+async function producerWantsAudio(contactId: string): Promise<boolean> {
+  if (!contactId) return false;
+  await ensureAgroSchema();
+  const row = await one<{ id: string }>(
+    `SELECT id FROM agro_producers
+     WHERE contact_id = $1 AND active = 1 AND audio_accessibility = 1
+     LIMIT 1`,
+    [contactId],
+  );
+  return Boolean(row);
+}
+
 export async function outboundWantsAudio(job: AudioCandidate): Promise<boolean> {
   if (job.kind !== 'text' || !job.text.trim()) return false;
   const questionnaireIds = await questionnaireIdsFor(job);
   const agro = presetIds(questionnaireIds, 'agro-preset:');
   const forms = presetIds(questionnaireIds, 'forms-preset:');
-  if (!agro.length && !forms.length) return false;
+  if (agro.length && (await producerWantsAudio(job.contact_id))) return true;
+  if (!forms.length) return false;
   const rows = await many<{ bot_rules_json: string }>(
-    `SELECT bot_rules_json FROM agro_presets WHERE id = ANY($1::text[])
-     UNION ALL
-     SELECT bot_rules_json FROM forms_presets WHERE id = ANY($2::text[])`,
-    [agro, forms],
+    'SELECT bot_rules_json FROM forms_presets WHERE id = ANY($1::text[])',
+    [forms],
   );
   return rows.some((row) => parseFormsBotRules(row.bot_rules_json).audio_accessibility);
 }

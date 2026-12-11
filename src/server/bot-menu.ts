@@ -152,7 +152,26 @@ export async function tryBotMenu(input: MenuInput): Promise<BotMenuResult> {
     };
   }
 
+  // Menu principal expirado (tempo ou lembrete depois dele): o número ainda vale para ele.
+  if (open === 'none' && /^\s*\d{1,2}\s*$/.test(input.inbound) && (await lastMenuNode(input.conversationId)) === 'main') {
+    const node = buildMainMenu({ forms, cycles, attendant: settings.attendant, title: mainTitle });
+    const option = matchMenuOption(input.inbound, node);
+    if (option) return runOption(option, node, { input, forms, cycles, settings, showMain });
+  }
+
   return showMain('', true);
+}
+
+async function lastMenuNode(conversationId: string): Promise<string> {
+  const row = await one<{ node_json: string }>(
+    `SELECT node_json FROM conversation_menu_state WHERE conversation_id = $1`,
+    [conversationId],
+  );
+  try {
+    return String((JSON.parse(row?.node_json || '{}') as Partial<MenuNode>).node || '');
+  } catch {
+    return '';
+  }
 }
 
 async function readFormCollection(conversationId: string): Promise<{
@@ -248,7 +267,7 @@ async function runOption(
 
   if (option.action === 'catalog' && option.target && isAgroCatalogKind(option.target)) {
     const companyId = await resolveAgroCompanyId(forms);
-    const text = await formatAgroCatalogList(companyId, option.target);
+    const text = await formatAgroCatalogList(companyId, option.target, input.contactId);
     const node = buildMainMenu({
       forms,
       cycles,

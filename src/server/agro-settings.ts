@@ -24,6 +24,7 @@ export type AgroSettingsProducer = {
   phone: string;
   partnerId: string;
   contactId: string;
+  audioAccessibility: boolean;
   properties: AgroSettingsProperty[];
 };
 export type { AgroDeliveryPoint };
@@ -148,10 +149,12 @@ export async function listAgroSettings(
     phone: string;
     partner_id: string;
     contact_id: string;
+    audio_accessibility: number;
   }>(
     `SELECT id, name, total_area, city, state, phone,
             COALESCE(partner_id, '') AS partner_id,
-            COALESCE(contact_id, '') AS contact_id
+            COALESCE(contact_id, '') AS contact_id,
+            audio_accessibility
      FROM agro_producers
      WHERE company_odoo_id = $1 AND active = 1
      ORDER BY name ASC`,
@@ -189,6 +192,7 @@ export async function listAgroSettings(
       phone: producer.phone || '',
       partnerId: producer.partner_id || '',
       contactId: producer.contact_id || '',
+      audioAccessibility: Number(producer.audio_accessibility) === 1,
       properties: properties
         .filter((property) => property.producer_id === producer.id)
         .map((property) => ({
@@ -221,6 +225,7 @@ export async function saveAgroProducer(
   const city = clip(input.city, 120);
   const state = normalizeState(input.state);
   const phone = normalizePhone(input.phone);
+  const audio = input.audioAccessibility === true || input.audioAccessibility === '1' ? 1 : 0;
   const current = id
     ? await one<{ id: string; partner_id: string; contact_id: string }>(
         `SELECT id, COALESCE(partner_id, '') AS partner_id, COALESCE(contact_id, '') AS contact_id
@@ -250,18 +255,18 @@ export async function saveAgroProducer(
     await run(
       `INSERT INTO agro_producers(
          id, company_odoo_id, name, total_area, city, state, phone, partner_id, contact_id,
-         active, created_at, updated_at
-       ) VALUES($1,$2,$3,$4,$5,$6,$7,$8,$9,1,NOW(),NOW())`,
-      [producerId, companyId, name, totalArea, city, state, phone, links.partnerId, links.contactId],
+         audio_accessibility, active, created_at, updated_at
+       ) VALUES($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,1,NOW(),NOW())`,
+      [producerId, companyId, name, totalArea, city, state, phone, links.partnerId, links.contactId, audio],
     );
   } else {
     await run(
       `UPDATE agro_producers SET
          name = $1, total_area = $2, city = $3, state = $4, phone = $5,
-         partner_id = $6, contact_id = $7, updated_at = NOW()
+         partner_id = $6, contact_id = $7, audio_accessibility = $10, updated_at = NOW()
        WHERE id = $8 AND company_odoo_id = $9`,
       [
-        name, totalArea, city, state, phone, links.partnerId, links.contactId, producerId, companyId,
+        name, totalArea, city, state, phone, links.partnerId, links.contactId, producerId, companyId, audio,
       ],
     );
     await run(

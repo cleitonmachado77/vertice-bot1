@@ -1,6 +1,7 @@
 import { listAgroCatalog } from './agro-catalog.js';
 import { many } from './db.js';
 import { foldText } from './questionnaire-rules.js';
+import { producerScopeForContact } from './agro-producer-scope.js';
 import { plotLabel } from './agro-resolve.js';
 
 const PAGE = 12;
@@ -14,6 +15,7 @@ export function isAgroCatalogKind(value: string): value is AgroCatalogKind {
 export async function formatAgroCatalogList(
   companyId: string,
   kind: AgroCatalogKind,
+  contactId = '',
   page = 0,
 ): Promise<string> {
   const offset = Math.max(0, page) * PAGE;
@@ -36,6 +38,13 @@ export async function formatAgroCatalogList(
       .filter(Boolean)
       .sort((a, b) => a.localeCompare(b, 'pt-BR'));
     return pageList('Fornecedores (produtores)', items, offset);
+  }
+  const scope = await producerScopeForContact(companyId, contactId);
+  if (scope) {
+    const items = scope.properties
+      .flatMap((property) => property.plots.map((plot) => `${plot.label} · ${property.name}`))
+      .sort((a, b) => a.localeCompare(b, 'pt-BR', { numeric: true }));
+    return pageList('Suas áreas (talhões)', items, offset);
   }
   const rows = await many<{ code: string; name: string; property_name: string }>(
     `SELECT COALESCE(pl.code, '') AS code, pl.name, pr.name AS property_name

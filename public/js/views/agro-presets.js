@@ -152,10 +152,7 @@ function paintEditor(tab, pack, preset) {
             <input type="checkbox" name="confirm_before_close" value="1" ${preset?.bot_rules?.confirm_before_close ? 'checked' : ''}>
             <span>Pedir confirmação antes de registrar</span>
           </label>
-          <label class="forms-preset-show">
-            <input type="checkbox" name="audio_accessibility" value="1" ${preset?.bot_rules?.audio_accessibility ? 'checked' : ''}>
-            <span>Acessibilidade: enviar as mensagens também em áudio</span>
-          </label>
+          <p class="muted">Acessibilidade em áudio é marcada por produtor, em Configurações.</p>
           ${preset ? '<button class="btn" type="button" data-preset-send-form>Enviar agora</button>' : ''}
         </div>
       </div>
@@ -302,7 +299,6 @@ async function savePreset(event, tab, pack, preset) {
     bot_send_time: String(data.get('bot_send_time') || '13:30'),
     bot_rules: {
       confirm_before_close: data.get('confirm_before_close') === '1',
-      audio_accessibility: data.get('audio_accessibility') === '1',
     },
   };
   const button = form.querySelector('[type=submit]');
