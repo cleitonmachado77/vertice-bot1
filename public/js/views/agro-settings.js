@@ -68,6 +68,7 @@ function producerForm(item) {
           </select>
         </label>
       </div>
+      <input type="hidden" name="audioAccessibility" value="0">
       <label class="forms-preset-show">
         <input type="checkbox" name="audioAccessibility" value="1" ${item?.audioAccessibility ? 'checked' : ''}>
         <span>Acessibilidade: enviar as mensagens do Vértice Bot também em áudio</span>

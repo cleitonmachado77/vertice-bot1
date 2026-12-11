@@ -597,6 +597,7 @@ async function migrate(): Promise<void> {
   await run(`ALTER TABLE contacts ADD COLUMN IF NOT EXISTS human_handoff INTEGER NOT NULL DEFAULT 0`);
   await run(`ALTER TABLE contacts ADD COLUMN IF NOT EXISTS awaiting_human INTEGER NOT NULL DEFAULT 0`);
   await run(`ALTER TABLE contacts ADD COLUMN IF NOT EXISTS human_unread INTEGER NOT NULL DEFAULT 0`);
+  await run(`ALTER TABLE contacts ADD COLUMN IF NOT EXISTS audio_accessibility INTEGER NOT NULL DEFAULT 0`);
   await run(`ALTER TABLE messages ADD COLUMN IF NOT EXISTS origin TEXT NOT NULL DEFAULT 'contact'`);
   await run(
     `UPDATE messages SET origin = 'whatsapp' WHERE direction = 'OUTBOUND' AND origin = 'contact'`,

@@ -56,6 +56,7 @@ export async function renderContact(root, id, token = getNavToken()) {
           <input name="email" value="${escapeHtml(contact.email || '')}" placeholder="maria@email.com" />
           ${entityFieldHtml(entities, contact.company_odoo_id || '')}
           <label class="check"><input name="botEnabled" type="checkbox" ${contact.bot_enabled ? 'checked' : ''}/> Agente pode responder este contato</label>
+          <label class="check"><input name="audioAccessibility" type="checkbox" ${contact.audio_accessibility ? 'checked' : ''}/> Acessibilidade: o Vértice Bot envia as mensagens também em áudio</label>
           <button class="btn" type="submit">Salvar contato</button>
         </section>
       </form>
@@ -93,6 +94,7 @@ async function save(event, id, token) {
         email: form.get('email'),
         companyOdooId: form.get('companyOdooId'),
         botEnabled: form.get('botEnabled') === 'on',
+        audioAccessibility: form.get('audioAccessibility') === 'on',
       },
     });
     toast('Contato salvo');

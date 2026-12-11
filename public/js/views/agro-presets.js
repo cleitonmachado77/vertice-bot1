@@ -152,7 +152,7 @@ function paintEditor(tab, pack, preset) {
             <input type="checkbox" name="confirm_before_close" value="1" ${preset?.bot_rules?.confirm_before_close ? 'checked' : ''}>
             <span>Pedir confirmação antes de registrar</span>
           </label>
-          <p class="muted">Acessibilidade em áudio é marcada por produtor, em Configurações.</p>
+          <p class="muted">Acessibilidade em áudio é marcada por produtor, em Configurações (ou na tela do contato).</p>
           ${preset ? '<button class="btn" type="button" data-preset-send-form>Enviar agora</button>' : ''}
         </div>
       </div>

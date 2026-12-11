@@ -1,6 +1,4 @@
-import { ensureAgroSchema } from './agro-schema.js';
 import { many, one } from './db.js';
-import { parseFormsBotRules } from './forms-bot-rules.js';
 import { sendWhatsappVoice } from './nevoa.js';
 import { speechAudioUrl } from './tts.js';
 
@@ -45,35 +43,16 @@ async function questionnaireIdsFor(job: AudioCandidate): Promise<string[]> {
   return rows.map((row) => row.questionnaire_id);
 }
 
-function presetIds(questionnaireIds: string[], prefix: string): string[] {
-  return questionnaireIds.filter((id) => id.startsWith(prefix)).map((id) => id.slice(prefix.length));
-}
-
-/** No Agro a acessibilidade é do produtor (Configurações), não do padrão. */
-async function producerWantsAudio(contactId: string): Promise<boolean> {
-  if (!contactId) return false;
-  await ensureAgroSchema();
-  const row = await one<{ id: string }>(
-    `SELECT id FROM agro_producers
-     WHERE contact_id = $1 AND active = 1 AND audio_accessibility = 1
-     LIMIT 1`,
-    [contactId],
-  );
-  return Boolean(row);
-}
-
+/** A acessibilidade é do contato; o áudio só acompanha mensagens dos padrões Agro/RSU. */
 export async function outboundWantsAudio(job: AudioCandidate): Promise<boolean> {
-  if (job.kind !== 'text' || !job.text.trim()) return false;
-  const questionnaireIds = await questionnaireIdsFor(job);
-  const agro = presetIds(questionnaireIds, 'agro-preset:');
-  const forms = presetIds(questionnaireIds, 'forms-preset:');
-  if (agro.length && (await producerWantsAudio(job.contact_id))) return true;
-  if (!forms.length) return false;
-  const rows = await many<{ bot_rules_json: string }>(
-    'SELECT bot_rules_json FROM forms_presets WHERE id = ANY($1::text[])',
-    [forms],
+  if (job.kind !== 'text' || !job.text.trim() || !job.contact_id) return false;
+  const contact = await one<{ audio_accessibility: number }>(
+    'SELECT audio_accessibility FROM contacts WHERE id = $1',
+    [job.contact_id],
   );
-  return rows.some((row) => parseFormsBotRules(row.bot_rules_json).audio_accessibility);
+  if (Number(contact?.audio_accessibility) !== 1) return false;
+  const questionnaireIds = await questionnaireIdsFor(job);
+  return questionnaireIds.some((id) => id.startsWith('agro-preset:') || id.startsWith('forms-preset:'));
 }
 
 /** Depois do texto, manda a mesma mensagem em nota de voz. Falha só registra no log: o texto já foi entregue. */

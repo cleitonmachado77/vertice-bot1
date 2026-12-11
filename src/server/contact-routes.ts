@@ -220,6 +220,7 @@ export function registerContactRoutes(): void {
         email: text(input.email).trim(),
         botEnabled: input.botEnabled !== false,
         companyOdooId,
+        audioAccessibility: typeof input.audioAccessibility === 'boolean' ? input.audioAccessibility : undefined,
       });
       json(ctx.res, 200, { ok: true });
     } catch (error) {

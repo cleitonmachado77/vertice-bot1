@@ -28,6 +28,7 @@ export type ContactRecord = {
   human_handoff: number;
   awaiting_human: number;
   human_unread: number;
+  audio_accessibility: number;
   blocked: number;
   hidden: number;
   tags_json: string;
@@ -151,7 +152,8 @@ export async function listContacts(search = '', companyId: string | null = null)
 
 export async function getContact(id: string): Promise<ContactRecord | undefined> {
   return one<ContactRecord>(
-    `SELECT id, name, phone, email, notes, prompt, instructions, bot_enabled, human_handoff, blocked, hidden, tags_json, roteiro_id,
+    `SELECT id, name, phone, email, notes, prompt, instructions, bot_enabled, human_handoff, audio_accessibility,
+            blocked, hidden, tags_json, roteiro_id,
             ${contactCompanySql},
             updated_at, 0 AS message_count
      FROM contacts WHERE id = $1`,

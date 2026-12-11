@@ -112,7 +112,7 @@ const preset = (partial: Partial<FormPreset>): FormPreset => ({
   bot_template_id: '',
   bot_contact_id: '',
   bot_also_contact_ids: [],
-  bot_rules: { idle_reminder_minutes: null, idle_close_minutes: null, confirm_before_close: false, audio_accessibility: false },
+  bot_rules: { idle_reminder_minutes: null, idle_close_minutes: null, confirm_before_close: false },
   sort_order: 0,
   created_at: '',
   updated_at: '',

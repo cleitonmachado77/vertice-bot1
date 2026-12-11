@@ -197,7 +197,7 @@ try {
           bot_send_time: preset.bot_send_time,
           bot_template_id: preset.bot_template_id,
           bot_contact_ids: recipients,
-          bot_rules: { ...preset.bot_rules, audio_accessibility: false },
+          bot_rules: preset.bot_rules,
         },
         preset.id,
       );

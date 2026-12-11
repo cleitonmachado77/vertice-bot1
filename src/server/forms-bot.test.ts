@@ -20,7 +20,7 @@ function preset(partial: Partial<FormPreset> & Pick<FormPreset, 'kind'>): FormPr
     bot_template_id: '',
     bot_contact_id: '',
     bot_also_contact_ids: [],
-    bot_rules: { idle_reminder_minutes: null, idle_close_minutes: null, confirm_before_close: false, audio_accessibility: false },
+    bot_rules: { idle_reminder_minutes: null, idle_close_minutes: null, confirm_before_close: false },
     sort_order: 0,
     created_at: '',
     updated_at: '',
@@ -101,7 +101,7 @@ test('padrão com confirmação termina com “Confirma o registro?”', () => {
       kind: 'purchase',
       lines: [{ values: { product: 'ABACATE - KG', quantity: '' } }],
       visible: { title: false, status: false, header: ['vendor'], lines: ['quantity'] },
-      bot_rules: { idle_reminder_minutes: null, idle_close_minutes: null, confirm_before_close: true, audio_accessibility: false },
+      bot_rules: { idle_reminder_minutes: null, idle_close_minutes: null, confirm_before_close: true },
     }),
   );
   assert.deepEqual(

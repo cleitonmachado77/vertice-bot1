@@ -1039,10 +1039,7 @@ function botRulesHtml(rules = {}) {
               <input type="checkbox" name="bot_confirm_before_close" value="1"${rules.confirm_before_close ? ' checked' : ''} />
               <span>Pedir confirmação antes de registrar (resumo + “sim / corrigir”)</span>
             </label>
-            <label class="forms-preset-show">
-              <input type="checkbox" name="bot_audio_accessibility" value="1"${rules.audio_accessibility ? ' checked' : ''} />
-              <span>Acessibilidade: enviar as mensagens também em áudio</span>
-            </label>
+            <p class="muted">Acessibilidade em áudio é marcada por contato, na tela do contato.</p>
           </fieldset>`;
 }
 
@@ -1055,7 +1052,6 @@ function collectBotRules(data) {
     idle_reminder_minutes: minutes('bot_idle_reminder_minutes'),
     idle_close_minutes: minutes('bot_idle_close_minutes'),
     confirm_before_close: data.get('bot_confirm_before_close') === '1',
-    audio_accessibility: data.get('bot_audio_accessibility') === '1',
   };
 }
 
