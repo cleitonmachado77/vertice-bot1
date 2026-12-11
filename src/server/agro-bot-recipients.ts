@@ -7,6 +7,7 @@ export type AgroBotRecipient = {
   name: string;
   phone: string;
   properties: string[];
+  audioAccessibility: boolean;
 };
 
 /** Produtores da entidade que já têm WhatsApp. Quem ainda não é contato passa a ser. */
@@ -43,7 +44,13 @@ export async function listAgroBotRecipients(companyId: string): Promise<AgroBotR
      ORDER BY name ASC`,
     [companyId, linked.map((item) => item.id)],
   );
+  const audio = await many<{ id: string }>(
+    `SELECT id FROM contacts WHERE id = ANY($1::text[]) AND audio_accessibility = 1`,
+    [linked.map((item) => item.contactId)],
+  );
+  const withAudio = new Set(audio.map((row) => row.id));
   return linked.map((producer) => ({
+    audioAccessibility: withAudio.has(producer.contactId),
     contactId: producer.contactId,
     producerId: producer.id,
     name: producer.name,

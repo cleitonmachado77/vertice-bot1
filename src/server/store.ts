@@ -128,7 +128,8 @@ export async function listContacts(search = '', companyId: string | null = null)
     scope = ` AND $${params.length} <> '' AND contacts.company_odoo_id = $${params.length}`;
   }
   return many<ContactRecord>(
-    `SELECT id, name, phone, email, notes, prompt, instructions, bot_enabled, human_handoff, blocked, hidden, tags_json, roteiro_id,
+    `SELECT id, name, phone, email, notes, prompt, instructions, bot_enabled, human_handoff, audio_accessibility,
+            blocked, hidden, tags_json, roteiro_id,
             ${contactCompanySql},
             updated_at,
             (SELECT COUNT(*)::int

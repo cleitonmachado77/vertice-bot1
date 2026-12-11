@@ -109,7 +109,7 @@ async function removeContact(id, token = getNavToken()) {
 function itemsSig(items) {
   return items
     .map((item) =>
-      [item.id, item.name, item.phone, item.company_odoo_id, item.message_count, item.bot_enabled ? 1 : 0, item.blocked ? 1 : 0].join('\u001f'),
+      [item.id, item.name, item.phone, item.company_odoo_id, item.message_count, item.bot_enabled ? 1 : 0, item.blocked ? 1 : 0, item.audio_accessibility ? 1 : 0].join('\u001f'),
     )
     .join('\n');
 }
@@ -125,7 +125,10 @@ function draw(items) {
         <article class="card">
           <div class="row" style="justify-content: space-between;">
             <strong>${escapeHtml(title)}</strong>
-            <span class="pill ${item.bot_enabled ? '' : 'off'}">${item.bot_enabled ? 'Agente ligado' : 'Agente pausado'}</span>
+            <span class="row">
+              ${item.audio_accessibility ? '<span class="pill">Recebe áudio</span>' : ''}
+              <span class="pill ${item.bot_enabled ? '' : 'off'}">${item.bot_enabled ? 'Agente ligado' : 'Agente pausado'}</span>
+            </span>
           </div>
           <p class="muted">${escapeHtml(item.phone)}${item.company_name ? ` · ${escapeHtml(item.company_name)}` : ''} · ${messages}${item.blocked ? ' · bloqueado no WhatsApp' : ''}</p>
           <div class="row">

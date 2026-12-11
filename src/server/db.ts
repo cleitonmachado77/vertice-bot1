@@ -549,6 +549,10 @@ async function migrate(): Promise<void> {
   await run(`ALTER TABLE forms_presets ADD COLUMN IF NOT EXISTS bot_contact_id TEXT NOT NULL DEFAULT ''`);
   await run(`ALTER TABLE forms_presets ADD COLUMN IF NOT EXISTS bot_also_contact_ids TEXT NOT NULL DEFAULT '[]'`);
   await run(`ALTER TABLE forms_presets ADD COLUMN IF NOT EXISTS bot_rules_json TEXT NOT NULL DEFAULT '{}'`);
+  await run(
+    `UPDATE forms_presets SET bot_rules_json = (bot_rules_json::jsonb - 'audio_accessibility')::text
+     WHERE bot_rules_json LIKE '{%"audio_accessibility"%}'`,
+  );
   await run(`ALTER TABLE panel_users ADD COLUMN IF NOT EXISTS whatsapp_phone TEXT NOT NULL DEFAULT ''`);
   await run(`ALTER TABLE questionnaires ADD COLUMN IF NOT EXISTS source_preset_id TEXT NOT NULL DEFAULT ''`);
   await run(`ALTER TABLE questionnaires ADD COLUMN IF NOT EXISTS form_kind TEXT NOT NULL DEFAULT ''`);

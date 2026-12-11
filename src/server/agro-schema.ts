@@ -154,6 +154,7 @@ async function createAgroTables(): Promise<void> {
   await run(`ALTER TABLE agro_properties ADD COLUMN IF NOT EXISTS producer_id TEXT NOT NULL DEFAULT ''`);
   await run(`ALTER TABLE agro_plots ADD COLUMN IF NOT EXISTS odoo_location_id TEXT NOT NULL DEFAULT ''`);
   await run(`ALTER TABLE agro_plots ADD COLUMN IF NOT EXISTS code TEXT NOT NULL DEFAULT ''`);
+  await run(`ALTER TABLE agro_producers DROP COLUMN IF EXISTS audio_accessibility`);
   await run(`UPDATE agro_plots SET code = name WHERE COALESCE(code, '') = '' AND COALESCE(name, '') <> ''`);
   await run(`DROP INDEX IF EXISTS ux_agro_plots_property_code_active`);
   await run(

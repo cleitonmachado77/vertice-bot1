@@ -1154,7 +1154,8 @@ function contactOptions(items, selectedId, emptyLabel) {
     `<option value="">${emptyLabel}</option>`,
     ...items.map((item) => {
       const selected = item.id === selectedId ? ' selected' : '';
-      const label = `${item.name || 'Sem nome'} · ${item.phone || 'sem número'}`;
+      const audio = Number(item.audio_accessibility) === 1 ? ' · recebe áudio' : '';
+      const label = `${item.name || 'Sem nome'} · ${item.phone || 'sem número'}${audio}`;
       return `<option value="${escapeHtml(item.id)}"${selected}>${escapeHtml(label)}</option>`;
     }),
   ].join('');

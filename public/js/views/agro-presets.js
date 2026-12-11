@@ -218,10 +218,12 @@ function recipientBoxes(recipients, selected) {
   }
   return recipients
     .map((item) => {
-      const properties = (item.properties || []).join(', ');
+      const sub = [(item.properties || []).join(', '), item.audioAccessibility ? 'Recebe áudio' : '']
+        .filter(Boolean)
+        .join(' · ');
       return `<label class="forms-preset-show">
         <input type="checkbox" name="bot_contact_ids" value="${escapeHtml(item.contactId)}" ${selected.has(item.contactId) ? 'checked' : ''}>
-        <span>${escapeHtml(item.name)}${properties ? `<span class="agro-sub">${escapeHtml(properties)}</span>` : ''}</span>
+        <span>${escapeHtml(item.name)}${sub ? `<span class="agro-sub">${escapeHtml(sub)}</span>` : ''}</span>
       </label>`;
     })
     .join('');

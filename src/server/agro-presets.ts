@@ -86,6 +86,10 @@ async function createTable(): Promise<void> {
      ON agro_presets(company_odoo_id, kind, lower(name))`,
   );
   await run(`ALTER TABLE agro_presets ADD COLUMN IF NOT EXISTS bot_contact_ids TEXT NOT NULL DEFAULT '[]'`);
+  await run(
+    `UPDATE agro_presets SET bot_rules_json = (bot_rules_json::jsonb - 'audio_accessibility')::text
+     WHERE bot_rules_json LIKE '{%"audio_accessibility"%}'`,
+  );
 }
 
 export function presetContactIds(raw: unknown, primary = ''): string[] {
