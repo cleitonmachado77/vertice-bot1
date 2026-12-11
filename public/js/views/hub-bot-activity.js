@@ -37,7 +37,7 @@ function itemHtml(item, showCompany) {
     </li>`;
 }
 
-export async function loadBotActivity(body, scope = 'hub') {
+export async function loadBotActivity(body, scope = 'hub', module = '') {
   const list = body.querySelector('#hub-bot-list');
   if (!list) return;
   try {
@@ -46,6 +46,7 @@ export async function loadBotActivity(body, scope = 'hub') {
       const companyId = getActiveCompanyId();
       if (companyId) params.set('companyId', companyId);
     }
+    if (module === 'agro') params.set('module', 'agro');
     const query = params.toString();
     const data = await api(`/api/hub/bot-activity${query ? `?${query}` : ''}`);
     if (!list.isConnected) return;

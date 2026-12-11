@@ -1,4 +1,5 @@
 import { api } from '../api.js';
+import { botActivityHtml, loadBotActivity } from './hub-bot-activity.js';
 import {
   closeDateRangePicker,
   currentMonthRange,
@@ -671,7 +672,9 @@ async function paint(
     if (!body) return;
     body.innerHTML = `
       <div class="stat-row agro-dash-stats" aria-label="Resumo agro">${summaryCards(data.summary)}</div>
-      <p class="muted agro-dash-chart-error">Gráficos indisponíveis: ${escapeHtml(error.message || 'falha ao carregar Chart.js')}</p>`;
+      <p class="muted agro-dash-chart-error">Gráficos indisponíveis: ${escapeHtml(error.message || 'falha ao carregar Chart.js')}</p>
+      ${botActivityHtml()}`;
+    loadBotActivity(body, 'entity', 'agro').catch(() => {});
     return;
   }
   if (epoch !== agroDashEpoch) return;
@@ -700,9 +703,11 @@ ${sectionCard(
       ${sectionCard('costs', 'Custos por área', 'Talhão')}
       ${sectionCard('revenue', 'Receita × Despesas por área', 'Colheita × preço médio vs custos')}
     </div>
-    <p class="muted agro-dash-chart-error" id="agro-dash-chart-error" hidden></p>`;
+    <p class="muted agro-dash-chart-error" id="agro-dash-chart-error" hidden></p>
+    ${botActivityHtml()}`;
   if (epoch !== agroDashEpoch) return;
   paintChartsSync(Chart, data);
+  loadBotActivity(body, 'entity', 'agro').catch(() => {});
 }
 
 export function stopAgroDashboard() {

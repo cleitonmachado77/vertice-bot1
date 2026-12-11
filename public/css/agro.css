@@ -347,6 +347,10 @@ body.agro-modal-open .sidebar {
   gap: 14px;
 }
 
+#agro-body > .hub-bot-activity {
+  margin-top: 14px;
+}
+
 .agro-dash-card {
   padding: 14px 16px 12px;
 }

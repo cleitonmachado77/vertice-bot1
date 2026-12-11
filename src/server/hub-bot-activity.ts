@@ -9,8 +9,8 @@ export type BotActivityItem = {
   completedAt: string;
 };
 
-/** Últimos formulários concluídos pelo WhatsApp. */
-export async function hubBotActivityPayload(companyOdooId?: string, limit = 8) {
+/** Últimos formulários concluídos pelo WhatsApp. `agro` fica só nos questionários do Vértice Agro. */
+export async function hubBotActivityPayload(companyOdooId?: string, limit = 8, module: '' | 'agro' = '') {
   const rows = await many<{
     cycle_id: string;
     contact: string;
@@ -37,9 +37,10 @@ export async function hubBotActivityPayload(companyOdooId?: string, limit = 8) {
      WHERE cy.status = 'completed'
        AND cy.completed_at <> ''
        AND ($1 = '' OR q.company_odoo_id = $1)
+       AND ($3 = '' OR q.form_kind LIKE 'agro_%' OR q.id LIKE 'agro-preset:%')
      ORDER BY cy.completed_at DESC
      LIMIT $2`,
-    [companyOdooId || '', limit],
+    [companyOdooId || '', limit, module === 'agro' ? 'agro' : ''],
   );
   const items: BotActivityItem[] = rows.map((row) => ({
     cycleId: row.cycle_id,

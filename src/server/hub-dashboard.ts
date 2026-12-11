@@ -500,7 +500,8 @@ export function registerHubDashboardRoutes(): void {
     const user = await requireAuth(ctx);
     if (!user) return;
     try {
-      json(ctx.res, 200, await hubBotActivityPayload(companyScope(ctx, user)));
+      const module = ctx.query.get('module') === 'agro' ? 'agro' : '';
+      json(ctx.res, 200, await hubBotActivityPayload(companyScope(ctx, user), 8, module));
     } catch (error) {
       const message = error instanceof Error ? error.message : 'Falha ao carregar envios do bot';
       json(ctx.res, 500, { error: message });
