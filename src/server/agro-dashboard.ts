@@ -1,5 +1,6 @@
 import { listCosts } from './agro-costs.js';
 import { listDeliveries, listHarvests, listPlantingEstimates, listPlantings } from './agro-model.js';
+import { forecastLinesForOpenPlanting, type HarvestEstimateLine } from './agro-rules.js';
 import { type DatePeriod, inPeriod, periodFromMonth } from './date-period.js';
 import { ensureAgroSchema } from './agro-schema.js';
 import { many } from './db.js';
@@ -255,6 +256,7 @@ async function agroDashboardConsolidated(
       periodEmpty: parts.every((dash) => dash.forecast.periodEmpty),
       showingUpcoming: parts.some((dash) => dash.forecast.showingUpcoming) &&
         parts.every((dash) => dash.forecast.periodEmpty),
+      provisional: parts.some((dash) => dash.forecast.provisional),
     },
     plantingByProduct: barsFromMap(plantingByProduct),
     harvestByProduct: barsFromMap(harvestByProduct),
@@ -352,23 +354,53 @@ async function agroDashboardCompany(
 
   let plantedAreaHa = 0;
   let estimatedQty = 0;
-  const estimateQtyByPlanting = new Map<string, number>();
+  const productParams = await loadProductEstimateParams(
+    companyId,
+    plantings.map((item) => item.productId),
+  );
+  const storedByPlanting = new Map<string, typeof estimates>();
   for (const line of estimates) {
-    estimateQtyByPlanting.set(
-      line.plantingId,
-      (estimateQtyByPlanting.get(line.plantingId) || 0) + Number(line.estimatedQty || 0),
+    const list = storedByPlanting.get(line.plantingId) || [];
+    list.push(line);
+    storedByPlanting.set(line.plantingId, list);
+  }
+  const resolvedByPlanting = new Map<string, { lines: HarvestEstimateLine[]; provisional: boolean }>();
+  for (const item of plantings) {
+    if (!isActivePlanting(item.status)) continue;
+    const params = productParams.get(item.productId);
+    resolvedByPlanting.set(
+      item.id,
+      forecastLinesForOpenPlanting({
+        plantedOn: item.plantedOn,
+        areaHa: Number(item.areaPlanned || 0),
+        plantedQty: item.plantedQty,
+        stored: (storedByPlanting.get(item.id) || []).map((line) => ({
+          harvestIndex: line.harvestIndex,
+          forecastOn: line.forecastOn,
+          estimatedQty: line.estimatedQty,
+          basis: line.basis,
+        })),
+        cycleDays: params?.cycleDays ?? null,
+        yieldPerHa: params?.yieldPerHa ?? null,
+        harvestCount: params?.harvestCount,
+        harvestIntervalDays: params?.harvestIntervalDays,
+        harvestCurve: params?.harvestCurve,
+        curveIntensity: params?.curveIntensity,
+      }),
     );
   }
 
   for (const item of plantings) {
     if (!matchProduct(item.productId) || !matchProducer(item.producerId)) continue;
     const label = labelOf(item.productId, item.productName);
-    const plantingEstimate =
-      estimateQtyByPlanting.get(item.id) ?? Number(item.forecastQty || 0);
+    const plantingEstimate = (resolvedByPlanting.get(item.id)?.lines || []).reduce(
+      (sum, line) => sum + Number(line.estimatedQty || 0),
+      0,
+    );
 
     if (isActivePlanting(item.status)) {
       plantedAreaHa += Number(item.areaPlanned || 0);
-estimatedQty += plantingEstimate;
+      estimatedQty += plantingEstimate;
     }
 
     if (inPeriod(item.plantedOn, period)) {
@@ -385,52 +417,30 @@ estimatedQty += plantingEstimate;
     forecastTimeline.push(row);
   }
 
-  // Estimativa: só plantios em aberto, por data prevista de colheita.
-  for (const line of estimates) {
-    if (!matchProduct(line.productId)) continue;
-    const planting = plantingById.get(line.plantingId);
-    if (!matchProducer(line.producerId || planting?.producerId || '')) continue;
-    if (!isActivePlanting(line.plantingStatus)) continue;
-    if (!inPeriod(line.forecastOn, period)) continue;
-    pushForecastRow({
-      product: labelOf(line.productId, line.productName),
-      productId: line.productId,
-      date: line.forecastOn,
-      qty: Number(line.estimatedQty || 0),
-      plantingId: line.plantingId,
-      harvestIndex: line.harvestIndex,
-      companyName,
-      propertyName: line.propertyName,
-      plotName: line.plotName,
-      unit: line.unit,
-      producerId: line.producerId || '',
-      producerName: line.producerName || planting?.producerName || '',
-      producerPhone: line.producerPhone || '',
-    });
-  }
-
-  // Fallback legado: plantio aberto com forecast_* sem linhas em agro_planting_estimates.
-  if (!forecastTimeline.length) {
-    for (const item of plantings) {
-      if (!matchProduct(item.productId) || !matchProducer(item.producerId)) continue;
-      if (!isActivePlanting(item.status)) continue;
-      if (item.forecastQty == null || !item.forecastOn) continue;
-      if (!inPeriod(item.forecastOn, period)) continue;
-      if (estimateQtyByPlanting.has(item.id)) continue;
+  // Estimativa: plantios em aberto. Com ciclo no produto, pela data prevista; senão, pela quantidade plantada.
+  let provisionalForecast = false;
+  for (const item of plantings) {
+    if (!matchProduct(item.productId) || !matchProducer(item.producerId)) continue;
+    const resolved = resolvedByPlanting.get(item.id);
+    if (!resolved) continue;
+    for (const line of resolved.lines) {
+      if (!inPeriod(line.forecastOn, period)) continue;
+      if (resolved.provisional) provisionalForecast = true;
+      const stored = (storedByPlanting.get(item.id) || []).find((row) => row.harvestIndex === line.index);
       pushForecastRow({
         product: labelOf(item.productId, item.productName),
         productId: item.productId,
-        date: item.forecastOn,
-        qty: Number(item.forecastQty || 0),
+        date: line.forecastOn,
+        qty: Number(line.estimatedQty || 0),
         plantingId: item.id,
-        harvestIndex: 1,
+        harvestIndex: line.index,
         companyName,
-        propertyName: item.propertyName,
-        plotName: item.plotName,
-        unit: item.unit,
-        producerId: item.producerId || '',
-        producerName: item.producerName || '',
-        producerPhone: '',
+        propertyName: stored?.propertyName || item.propertyName,
+        plotName: stored?.plotName || item.plotName,
+        unit: stored?.unit || item.unit,
+        producerId: stored?.producerId || item.producerId || '',
+        producerName: stored?.producerName || item.producerName || '',
+        producerPhone: stored?.producerPhone || '',
       });
     }
   }
@@ -519,63 +529,35 @@ estimatedQty += plantingEstimate;
       String(now.getMonth() + 1).padStart(2, '0'),
       String(now.getDate()).padStart(2, '0'),
     ].join('-');
-    const fromEstimates = estimates
-      .filter((line) => matchProduct(line.productId))
-      .filter((line) => {
-        const planting = plantingById.get(line.plantingId);
-        return matchProducer(line.producerId || planting?.producerId || '');
-      })
-      .filter((line) => isActivePlanting(line.plantingStatus))
-      .filter((line) => line.forecastOn >= today)
-      .sort((a, b) => a.forecastOn.localeCompare(b.forecastOn))
-      .slice(0, 40)
-      .map((line) => {
-        const planting = plantingById.get(line.plantingId);
-        return {
-          product: labelOf(line.productId, line.productName),
-          productId: line.productId,
-          date: line.forecastOn,
-          qty: Number(line.estimatedQty || 0),
-          plantingId: line.plantingId,
-          harvestIndex: line.harvestIndex,
-          companyName,
-          propertyName: line.propertyName,
-          plotName: line.plotName,
-          unit: line.unit,
-          producerId: line.producerId || '',
-          producerName: line.producerName || planting?.producerName || '',
-          producerPhone: line.producerPhone || '',
-        } satisfies ForecastTimelineRow;
-      });
-    if (fromEstimates.length) {
-      upcomingTimeline = fromEstimates;
-      for (const line of fromEstimates) addMap(forecastByProduct, line.product, line.qty);
-    } else {
-      for (const item of plantings) {
-        if (!matchProduct(item.productId) || !matchProducer(item.producerId)) continue;
-        if (!isActivePlanting(item.status)) continue;
-        if (!item.forecastOn || item.forecastQty == null) continue;
-        if (item.forecastOn < today) continue;
+    for (const item of plantings) {
+      if (!matchProduct(item.productId) || !matchProducer(item.producerId)) continue;
+      const resolved = resolvedByPlanting.get(item.id);
+      if (!resolved) continue;
+      for (const line of resolved.lines) {
+        if (line.forecastOn < today) continue;
+        if (resolved.provisional) provisionalForecast = true;
+        const stored = (storedByPlanting.get(item.id) || []).find((row) => row.harvestIndex === line.index);
         const label = labelOf(item.productId, item.productName);
-        addMap(forecastByProduct, label, Number(item.forecastQty || 0));
+        addMap(forecastByProduct, label, Number(line.estimatedQty || 0));
         upcomingTimeline.push({
           product: label,
           productId: item.productId,
-          date: item.forecastOn,
-          qty: Number(item.forecastQty || 0),
+          date: line.forecastOn,
+          qty: Number(line.estimatedQty || 0),
           plantingId: item.id,
-          harvestIndex: 1,
+          harvestIndex: line.index,
           companyName,
-          propertyName: item.propertyName,
-          plotName: item.plotName,
-          unit: item.unit,
-          producerId: item.producerId || '',
-          producerName: item.producerName || '',
-          producerPhone: '',
+          propertyName: stored?.propertyName || item.propertyName,
+          plotName: stored?.plotName || item.plotName,
+          unit: stored?.unit || item.unit,
+          producerId: stored?.producerId || item.producerId || '',
+          producerName: stored?.producerName || item.producerName || '',
+          producerPhone: stored?.producerPhone || '',
         });
       }
-      upcomingTimeline.sort((a, b) => a.date.localeCompare(b.date));
     }
+    upcomingTimeline.sort((a, b) => a.date.localeCompare(b.date) || a.product.localeCompare(b.product, 'pt-BR'));
+    upcomingTimeline = upcomingTimeline.slice(0, 40);
   }
 
   const timeline = (forecastTimeline.length ? forecastTimeline : upcomingTimeline).sort(
@@ -611,6 +593,7 @@ estimatedQty += plantingEstimate;
       contacts,
       periodEmpty: !forecastTimeline.length,
       showingUpcoming: !forecastTimeline.length && timeline.length > 0,
+      provisional: provisionalForecast,
     },
     plantingByProduct: barsFromMap(plantingByProduct),
     harvestByProduct: barsFromMap(harvestByProduct),
@@ -738,6 +721,49 @@ export async function hubAgroDashboard(
     costsByArea: barsFromMap(costsMap, 'R$'),
     byCompany,
   };
+}
+
+async function loadProductEstimateParams(companyId: string, productIds: string[]) {
+  const ids = [...new Set(productIds.map((id) => String(id || '').trim()).filter(Boolean))];
+  const map = new Map<
+    string,
+    {
+      cycleDays: number | null;
+      yieldPerHa: number | null;
+      harvestCount: number | null;
+      harvestIntervalDays: number | null;
+      harvestCurve: string | null;
+      curveIntensity: number | null;
+    }
+  >();
+  if (!ids.length) return map;
+  const rows = await many<{ id: string; header_json: string }>(
+    `SELECT id, header_json FROM forms_documents
+     WHERE kind = 'product' AND id = ANY($1::text[])
+       AND COALESCE(NULLIF(company_odoo_id, ''), '1') = $2`,
+    [ids, companyId],
+  );
+  for (const row of rows) {
+    let header: Record<string, unknown> = {};
+    try {
+      header = JSON.parse(row.header_json || '{}') as Record<string, unknown>;
+    } catch {
+      header = {};
+    }
+    const numberOrNull = (value: unknown) => {
+      const parsed = Number(String(value ?? '').replace(',', '.'));
+      return Number.isFinite(parsed) && parsed > 0 ? parsed : null;
+    };
+    map.set(row.id, {
+      cycleDays: numberOrNull(header.cycle_days),
+      yieldPerHa: numberOrNull(header.yield_per_ha),
+      harvestCount: numberOrNull(header.harvest_count),
+      harvestIntervalDays: numberOrNull(header.harvest_interval_days) ?? 0,
+      harvestCurve: String(header.harvest_curve || 'Uniforme'),
+      curveIntensity: numberOrNull(header.curve_intensity) ?? 0,
+    });
+  }
+  return map;
 }
 
 function shortCompanyName(name: string): string {

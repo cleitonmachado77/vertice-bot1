@@ -385,6 +385,7 @@ async function resolvePlantingForHarvest(
   const plantings = ownedPlantings(allPlantings, scope);
   const estimateDatesByPlanting = new Map<string, string[]>();
   for (const line of estimates) {
+    if (line.basis === 'planted') continue;
     const list = estimateDatesByPlanting.get(line.plantingId) || [];
     list.push(line.forecastOn);
     estimateDatesByPlanting.set(line.plantingId, list);

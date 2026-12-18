@@ -256,8 +256,18 @@ async function createAgroTables(): Promise<void> {
     `CREATE INDEX IF NOT EXISTS idx_agro_planting_estimates_date
      ON agro_planting_estimates(forecast_on)`,
   );
+  await run(
+    `ALTER TABLE agro_planting_estimates ADD COLUMN IF NOT EXISTS basis TEXT NOT NULL DEFAULT 'cycle'`,
+  );
+  await run(`ALTER TABLE agro_planting_estimates DROP CONSTRAINT IF EXISTS agro_planting_estimates_basis_check`);
+  await run(
+    `ALTER TABLE agro_planting_estimates
+     ADD CONSTRAINT agro_planting_estimates_basis_check
+     CHECK (basis IN ('cycle', 'planted'))`,
+  );
   await migrateProducersFromProperties();
   await migrateLegacyPlantingEstimates();
+  await migratePlantedQtyEstimates();
 }
 
 /** Plantios antigos com forecast_* viram 1 linha de estimativa. */
@@ -276,6 +286,29 @@ async function migrateLegacyPlantingEstimates(): Promise<void> {
       NOW()
     FROM agro_plantings p
     WHERE p.forecast_on IS NOT NULL
+      AND NOT EXISTS (
+        SELECT 1 FROM agro_planting_estimates e WHERE e.planting_id = p.id
+      )
+  `);
+}
+
+/** Plantio sem ciclo no produto entra na estimativa pela quantidade plantada. */
+async function migratePlantedQtyEstimates(): Promise<void> {
+  await run(`
+    INSERT INTO agro_planting_estimates(
+      id, planting_id, harvest_index, forecast_on, estimated_qty, basis, created_at, updated_at
+    )
+    SELECT
+      p.id || '-planted',
+      p.id,
+      1,
+      p.planted_on,
+      p.planted_qty,
+      'planted',
+      NOW(),
+      NOW()
+    FROM agro_plantings p
+    WHERE p.planted_qty IS NOT NULL AND p.planted_qty > 0
       AND NOT EXISTS (
         SELECT 1 FROM agro_planting_estimates e WHERE e.planting_id = p.id
       )

@@ -7,6 +7,7 @@ import {
   deliveryTotal,
   deriveHarvestEstimates,
   derivePlantingForecast,
+  forecastLinesForOpenPlanting,
   harvestCurveWeight,
   isoDateWithinWindow,
   stockDelta,
@@ -66,6 +67,54 @@ test('previsão e estimativa saem dos parâmetros do produto', () => {
     derivePlantingForecast({ plantedOn: '2026-11-09', areaHa: 1.5, cycleDays: null, yieldPerHa: null }),
     { forecastOn: null, forecastQty: null, estimates: [] },
   );
+});
+
+test('plantio sem ciclo no produto usa a quantidade plantada na data do plantio', () => {
+  const open = forecastLinesForOpenPlanting({
+    plantedOn: '2026-12-18',
+    areaHa: 0.07,
+    plantedQty: 600,
+    stored: [],
+    cycleDays: null,
+    yieldPerHa: null,
+  });
+  assert.equal(open.provisional, true);
+  assert.deepEqual(open.lines, [{ index: 1, forecastOn: '2026-12-18', estimatedQty: 600, weight: 1 }]);
+
+  const fromProduct = forecastLinesForOpenPlanting({
+    plantedOn: '2026-12-18',
+    areaHa: 0.07,
+    plantedQty: 600,
+    stored: [],
+    cycleDays: 45,
+    yieldPerHa: 1000,
+  });
+  assert.equal(fromProduct.provisional, false);
+  assert.equal(fromProduct.lines[0]?.forecastOn, '2027-02-01');
+  assert.equal(fromProduct.lines[0]?.estimatedQty, 70);
+
+  const kept = forecastLinesForOpenPlanting({
+    plantedOn: '2026-12-18',
+    areaHa: 0.07,
+    plantedQty: 600,
+    stored: [{ harvestIndex: 1, forecastOn: '2026-12-18', estimatedQty: 600, basis: 'planted' }],
+    cycleDays: null,
+    yieldPerHa: null,
+  });
+  assert.equal(kept.provisional, true);
+  assert.equal(kept.lines[0]?.estimatedQty, 600);
+
+  const upgraded = forecastLinesForOpenPlanting({
+    plantedOn: '2026-12-18',
+    areaHa: 0.07,
+    plantedQty: 600,
+    stored: [{ harvestIndex: 1, forecastOn: '2026-12-18', estimatedQty: 600, basis: 'planted' }],
+    cycleDays: 45,
+    yieldPerHa: 1000,
+  });
+  assert.equal(upgraded.provisional, false);
+  assert.equal(upgraded.lines[0]?.forecastOn, '2027-02-01');
+  assert.equal(upgraded.lines[0]?.estimatedQty, 70);
 });
 
 test('curva de colheita espelha a planilha (pesos e datas)', () => {

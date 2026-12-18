@@ -126,7 +126,7 @@ const plantedUom = form.querySelector('[data-planted-uom]');
       hint.textContent = `Ao salvar, gera ${harvestCount || 1} colheita(s) prevista(s) com curva ${curve}.`;
     } else {
       hint.textContent =
-        'Cadastre dias até a 1ª colheita e produtividade / ha no produto para gerar as estimativas.';
+        'Sem dias e produtividade no produto, a estimativa usa a quantidade plantada na data do plantio.';
     }
   }
 }
@@ -246,11 +246,12 @@ function harvestScheduleHtml(item, estimates = []) {
   if (!rows.length) {
     return `<div class="agro-harvest-schedule agro-harvest-schedule--empty">
       <strong>Colheitas previstas</strong>
-      <p class="muted">Ainda sem data. Cadastre dias/produtividade no produto e salve o plantio.</p>
+      <p class="muted">Informe a quantidade plantada para gerar a estimativa.</p>
     </div>`;
   }
+  const provisional = lines.length > 0 && lines.every((line) => line.basis === 'planted');
   return `<div class="agro-harvest-schedule" aria-label="Colheitas previstas">
-    <strong>Colheitas previstas</strong>
+    <strong>${provisional ? 'Estimativa pela quantidade plantada' : 'Colheitas previstas'}</strong>
     <ul>
       ${rows
         .map(
@@ -380,6 +381,7 @@ export function harvestPlantingChoices(plantings, estimates, selected, productId
   if (!productId && !harvestedOn) return open;
   const estimateDates = new Map();
   for (const line of estimates || []) {
+    if (line.basis === 'planted') continue;
     const list = estimateDates.get(line.plantingId) || [];
     list.push(line.forecastOn);
     estimateDates.set(line.plantingId, list);

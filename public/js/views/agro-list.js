@@ -41,19 +41,29 @@ function plantingHarvestDates(item, estimates) {
 }
 
 function forecastCell(item, estimates) {
+  const lines = (estimates || []).filter((line) => line.plantingId === item.id);
   const dates = plantingHarvestDates(item, estimates);
   if (!dates.length) {
     return `<span class="agro-forecast-missing">Sem data prevista</span>`;
   }
+  const provisional = lines.length > 0 && lines.every((line) => line.basis === 'planted');
   const first = dates[0];
-  const extra =
-    dates.length > 1
+  const extra = provisional
+    ? `<span class="agro-sub">quantidade plantada</span>`
+    : dates.length > 1
       ? `<span class="agro-sub">+${dates.length - 1} colheita(s): ${dates
           .slice(1, 4)
           .map((line) => dateBr(line.date))
           .join(', ')}${dates.length > 4 ? '…' : ''}</span>`
       : `<span class="agro-sub">1ª colheita prevista</span>`;
   return `<span class="agro-forecast-date">${escapeHtml(dateBr(first.date))}</span>${extra}`;
+}
+
+function estimateQty(item, estimates) {
+  if (item.forecastQty != null && item.forecastQty !== '') return item.forecastQty;
+  const lines = (estimates || []).filter((line) => line.plantingId === item.id);
+  if (!lines.length) return null;
+  return lines.reduce((sum, line) => sum + Number(line.estimatedQty || 0), 0);
 }
 
 function qty(value, unit = '') {
@@ -315,7 +325,7 @@ function listHtml(tab, data) {
         <td class="agro-forecast-col">${forecastCell(item, estimates)}</td>
         <td>${escapeHtml(sigla)}<span class="agro-sub">${escapeHtml(item.productName)} · ${escapeHtml(item.unit || '')}</span></td>
         <td>${qty(item.plantedQty, item.unit)}</td>
-        <td>${qty(item.forecastQty, item.unit)}</td>
+        <td>${qty(estimateQty(item, estimates), item.unit)}</td>
         <td>${escapeHtml(item.propertyName)}</td>
         <td>${escapeHtml(item.plotName || '—')}</td>
         <td>${qty(item.areaPlanned, 'ha')}</td>

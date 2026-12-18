@@ -84,6 +84,7 @@ export type AgroPlantingEstimate = {
   producerId: string;
   producerName: string;
   producerPhone: string;
+  basis: string;
 };
 
 export type AgroHarvest = {
@@ -238,9 +239,11 @@ export async function listPlantingEstimates(companyId: string): Promise<AgroPlan
     producer_id: string;
     producer_name: string;
     producer_phone: string;
+    basis: string;
   }>(
     `SELECT e.id, e.planting_id, e.harvest_index,
        to_char(e.forecast_on, 'YYYY-MM-DD') AS forecast_on, e.estimated_qty,
+       COALESCE(e.basis, 'cycle') AS basis,
        p.product_id, p.product_name, pr.name AS property_name,
        ${PLOT_LABEL_SQL} AS plot_name, p.unit, p.status AS planting_status,
        COALESCE(prod.id, '') AS producer_id,
@@ -270,6 +273,7 @@ export async function listPlantingEstimates(companyId: string): Promise<AgroPlan
     producerId: row.producer_id || '',
     producerName: row.producer_name || '',
     producerPhone: row.producer_phone || '',
+    basis: row.basis === 'planted' ? 'planted' : 'cycle',
   }));
 }
 

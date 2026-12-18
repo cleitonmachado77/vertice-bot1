@@ -232,6 +232,75 @@ export function deriveHarvestEstimates(input: {
   });
 }
 
+/**
+ * Linhas da estimativa de um plantio aberto.
+ * Com dias e produtividade no produto, usa área × produtividade na data prevista.
+ * Sem esses parâmetros, a quantidade plantada entra na data do plantio para o gráfico não ficar vazio.
+ */
+export function forecastLinesForOpenPlanting(input: {
+  plantedOn: string;
+  areaHa: number;
+  plantedQty: number | null;
+  stored: Array<{ harvestIndex: number; forecastOn: string; estimatedQty: number; basis?: string | null }>;
+  cycleDays: number | null;
+  yieldPerHa: number | null;
+  harvestCount?: number | null;
+  harvestIntervalDays?: number | null;
+  harvestCurve?: HarvestCurve | string | null;
+  curveIntensity?: number | null;
+}): { lines: HarvestEstimateLine[]; provisional: boolean } {
+  const usable = input.stored.filter((line) => line.forecastOn && Number(line.estimatedQty) > 0);
+  const stored = usable.filter((line) => line.basis !== 'planted');
+  const plantedBasis = usable.filter((line) => line.basis === 'planted');
+  if (stored.length) {
+    return {
+      provisional: false,
+      lines: stored.map((line) => ({
+        index: line.harvestIndex || 1,
+        forecastOn: line.forecastOn,
+        estimatedQty: Number(line.estimatedQty),
+        weight: 1,
+      })),
+    };
+  }
+  const derived = derivePlantingForecast({
+    plantedOn: input.plantedOn,
+    areaHa: input.areaHa,
+    cycleDays: input.cycleDays,
+    yieldPerHa: input.yieldPerHa,
+    harvestCount: input.harvestCount,
+    harvestIntervalDays: input.harvestIntervalDays,
+    harvestCurve: input.harvestCurve,
+    curveIntensity: input.curveIntensity,
+  });
+  if (derived.estimates.length) return { provisional: false, lines: derived.estimates };
+  if (derived.forecastOn && derived.forecastQty != null && derived.forecastQty > 0) {
+    return {
+      provisional: false,
+      lines: [{ index: 1, forecastOn: derived.forecastOn, estimatedQty: derived.forecastQty, weight: 1 }],
+    };
+  }
+  if (plantedBasis.length) {
+    return {
+      provisional: true,
+      lines: plantedBasis.map((line) => ({
+        index: line.harvestIndex || 1,
+        forecastOn: line.forecastOn,
+        estimatedQty: Number(line.estimatedQty),
+        weight: 1,
+      })),
+    };
+  }
+  const planted = Number(input.plantedQty || 0);
+  if (planted > 0 && input.plantedOn) {
+    return {
+      provisional: true,
+      lines: [{ index: 1, forecastOn: input.plantedOn, estimatedQty: planted, weight: 1 }],
+    };
+  }
+  return { provisional: false, lines: [] };
+}
+
 /** Previsão e estimativa a partir dos parâmetros do produto (dias e produtividade/ha). */
 export function derivePlantingForecast(input: {
   plantedOn: string;

@@ -175,7 +175,11 @@ function renderForecastPanel(forecast) {
   panel.hidden = false;
   panel.innerHTML = `
     <div class="agro-dash-forecast-table-wrap">
-      <p class="agro-dash-forecast-caption"><strong>Quando colher</strong> — data prevista (plantios em aberto). Contatos em Configurações › Produtores.</p>
+      <p class="agro-dash-forecast-caption">${
+        forecast?.provisional
+          ? '<strong>Estimativa provisória</strong> — quantidade plantada, na data do plantio. Cadastre os dias até a colheita e a produtividade do produto para calcular a data prevista.'
+          : '<strong>Quando colher</strong> — data prevista (plantios em aberto). Contatos em Configurações › Produtores.'
+      }</p>
       <table class="agro-dash-forecast-table">
         <thead>
           <tr>
@@ -571,7 +575,10 @@ function paintChartsSync(Chart, data) {
   const forecastCanvas = document.getElementById('agro-chart-forecast');
   const forecastHint = document.querySelector('[data-chart-hint="forecast"]');
   if (forecastHint) {
-    if (data.forecast?.showingUpcoming) {
+    if (data.forecast?.provisional) {
+      forecastHint.textContent =
+        'Sem dias e produtividade no produto — estimativa pela quantidade plantada, na data do plantio.';
+    } else if (data.forecast?.showingUpcoming) {
       forecastHint.textContent =
         'Nenhuma colheita no período filtrado — próximas datas dos plantios em aberto (eixo por data).';
     } else if (data.scope === 'all') {

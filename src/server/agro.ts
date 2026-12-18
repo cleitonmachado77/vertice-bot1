@@ -31,7 +31,7 @@ import {
   assertDateNotFuture,
   assertHarvestCoversDeliveries,
   deliveryTotal,
-  derivePlantingForecast,
+  forecastLinesForOpenPlanting,
   isPlantingStatus,
   normalizeCurveIntensity,
   normalizeHarvestCount,
@@ -117,21 +117,22 @@ async function productAgroParams(companyId: string, productId: string) {
 
 async function replacePlantingEstimates(
   plantingId: string,
-  estimates: Array<{ index: number; forecastOn: string; estimatedQty: number }>,
+  estimates: Array<{ index: number; forecastOn: string; estimatedQty: number; basis?: 'cycle' | 'planted' }>,
   stamp: string,
 ): Promise<void> {
   await run(`DELETE FROM agro_planting_estimates WHERE planting_id = $1`, [plantingId]);
   for (const line of estimates) {
     await run(
       `INSERT INTO agro_planting_estimates(
-         id, planting_id, harvest_index, forecast_on, estimated_qty, created_at, updated_at
-       ) VALUES($1, $2, $3, $4, $5, $6, $6)`,
+         id, planting_id, harvest_index, forecast_on, estimated_qty, basis, created_at, updated_at
+       ) VALUES($1, $2, $3, $4, $5, $6, $7, $7)`,
       [
         randomUUID(),
         plantingId,
         line.index,
         line.forecastOn,
         line.estimatedQty,
+        line.basis === 'planted' ? 'planted' : 'cycle',
         stamp,
       ],
     );
@@ -179,9 +180,11 @@ export async function savePlanting(
 
     plantedQty = parseOptionalQuantity(input.plantedQty, 'Quantidade plantada');
 
-    const derived = derivePlantingForecast({
+    const resolved = forecastLinesForOpenPlanting({
       plantedOn,
       areaHa: areaPlanned,
+      plantedQty,
+      stored: [],
       cycleDays: params.cycleDays,
       yieldPerHa: params.yieldPerHa,
       harvestCount: params.harvestCount,
@@ -189,22 +192,21 @@ export async function savePlanting(
       harvestCurve: params.harvestCurve,
       curveIntensity: params.curveIntensity,
     });
-// Previsão e estimativa são calculadas pelo produto; não aceitam edição manual.
-    forecastOn = derived.forecastOn;
-    forecastQty = derived.forecastQty;
+    // Com ciclo no produto, grava a data prevista. Sem ciclo, a quantidade plantada
+    // entra na estimativa e a data de colheita fica em aberto.
+    const estimateBasis = resolved.provisional ? 'planted' : 'cycle';
+    forecastOn = resolved.provisional ? null : resolved.lines[0]?.forecastOn || null;
+    forecastQty = resolved.lines.length
+      ? Math.round(resolved.lines.reduce((sum, line) => sum + Number(line.estimatedQty || 0), 0) * 1000) / 1000
+      : null;
     if (forecastOn && forecastOn < plantedOn) {
       throw new Error('A previsão de colheita não pode ser anterior ao plantio');
     }
 
     const canRegenerateEstimates = !current || current.harvestedQty <= 0;
-    const estimateLines =
-      canRegenerateEstimates
-        ? derived.estimates.length
-          ? derived.estimates
-          : forecastOn && forecastQty != null
-            ? [{ index: 1, forecastOn, estimatedQty: forecastQty, weight: 1 }]
-            : []
-        : null;
+    const estimateLines = canRegenerateEstimates
+      ? resolved.lines.map((line) => ({ ...line, basis: estimateBasis as 'cycle' | 'planted' }))
+      : null;
 
     if (!current) {
       await run(
