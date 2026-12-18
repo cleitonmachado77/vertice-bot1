@@ -8,6 +8,9 @@ import {
 } from './forms-bot-agenda.js';
 import { formsAnswersSummary } from './forms-bot-closing.js';
 import { formatAgroCatalogList, isAgroCatalogKind } from './agro-bot-catalog.js';
+import { isAgroBotKind } from './agro-bot-fields.js';
+import { seedAgroKnownProperty } from './agro-bot.js';
+import { agroPlaceLabel, producerScopeForContact } from './agro-producer-scope.js';
 import {
   buildFormMenu,
   buildGroupMenu,
@@ -18,7 +21,7 @@ import {
   formatMenu,
   isMenuKeyword,
   matchMenuOption,
-  menuGreeting,
+  menuGreetingWithPlace,
   menuKindLabel,
   isMenuFormKind,
   normalizeMenuForms,
@@ -33,10 +36,21 @@ import {
   getOrCreateCycle,
   getQuestionnaireForCycle,
   listCycleAnswers,
+  openFreshCycle,
+  reopenCycle,
   setConversationCycleContext,
   toCycleContext,
+  upsertAnswers,
   type ActiveCycleContext,
 } from './questionnaire-cycles.js';
+import {
+  COUNT_CONTINUE_HINT,
+  countQuestionField,
+  describeOpenCount,
+  isRepeatableCountQuestionnaire,
+  markOpenCount,
+  readOpenCount,
+} from './count-collection.js';
 import { setAwaitingHuman } from './store.js';
 import { readBotMode, saveBotMode } from './conversation-mode.js';
 
@@ -85,14 +99,20 @@ export async function tryBotMenu(input: MenuInput): Promise<BotMenuResult> {
   const settings = botMenuSettings();
   if (!settings.enabled || !input.contactId || !input.conversationId) return { handled: false };
 
-  // O modo gravado decide. Pergunta aberta não deixa o menu salvo roubar o número.
-  if (!isMenuKeyword(input.inbound)) {
+  const lastBotText = input.lastBotText || '';
+  const menuStillShowing = menuPromptVisible(lastBotText);
+  const answeringMenuNumber = menuStillShowing && /^\s*\d{1,2}\s*$/.test(input.inbound);
+  const answeringMainMenuNumber =
+    /O que deseja fazer hoje\?/.test(lastBotText) && /^\s*\d{1,2}\s*$/.test(input.inbound);
+
+  // O modo gravado decide. Pergunta aberta não deixa o menu salvo roubar o número,
+  // salvo quando a última fala do bot ainda é o próprio menu.
+  if (!isMenuKeyword(input.inbound) && !answeringMenuNumber) {
     const stored = await readBotMode(input.conversationId);
     if (stored?.kind === 'question') {
       return { handled: false, detail: 'menu: resposta do formulário' };
     }
     if (stored?.kind !== 'menu') {
-      const lastBotText = input.lastBotText || '';
       const collection = await readFormCollection(input.conversationId);
       const agendaOffer = outboundOffersFormsAgenda(lastBotText) || collection.awaiting === 1;
       if (!agendaOffer && formCollectionIsOpen(collection)) {
@@ -110,24 +130,26 @@ export async function tryBotMenu(input: MenuInput): Promise<BotMenuResult> {
 
   const cycles = await listTodayCycles(input.contactId, input.date);
   const mainTitle = settings.intro;
+  const greeting = await agroMenuGreeting(input.contactId, input.contactName, input.minutes, forms);
   const showMain = async (hint = '', greet = false): Promise<BotMenuResult> => {
     const node = buildMainMenu({ forms, cycles, attendant: settings.attendant, title: mainTitle });
     await clearAgendaSelection(input.conversationId);
     await saveMenuState(input.conversationId, node);
     return {
       handled: true,
-      text: formatMenu(node, { hint, greeting: greet ? menuGreeting(input.contactName, input.minutes) : '' }),
+      text: formatMenu(node, { hint, greeting: greet ? greeting : '' }),
       detail: 'menu: principal',
     };
   };
 
   if (isMenuKeyword(input.inbound)) return showMain();
 
-  const lastBotText = input.lastBotText || '';
   const collection = await readFormCollection(input.conversationId);
   const agendaOffer =
     outboundOffersFormsAgenda(lastBotText) || collection.awaiting === 1;
-  const state = agendaOffer ? undefined : await readMenuState(input.conversationId, input.contactId);
+  const state = agendaOffer
+    ? undefined
+    : await readMenuState(input.conversationId, input.contactId, answeringMenuNumber);
   if (agendaOffer) await clearMenuState(input.conversationId);
 
   const open = classifyOpenQuestion({
@@ -137,8 +159,15 @@ export async function tryBotMenu(input: MenuInput): Promise<BotMenuResult> {
   });
 
   // Agenda ou formulário em aberto: a mensagem é a resposta, qualquer texto.
-  if (open === 'agenda' || open === 'form') {
+  // Número com o menu ainda visível continua sendo escolha do menu.
+  if ((open === 'agenda' || open === 'form') && !answeringMenuNumber) {
     return { handled: false, detail: open === 'agenda' ? 'menu: resposta da agenda' : 'menu: resposta do formulário' };
+  }
+
+  if (answeringMainMenuNumber && !state) {
+    const node = buildMainMenu({ forms, cycles, attendant: settings.attendant, title: mainTitle });
+    const option = matchMenuOption(input.inbound, node);
+    if (option) return runOption(option, node, { input, forms, cycles, settings, showMain });
   }
 
   if (open === 'menu' && state) {
@@ -230,7 +259,22 @@ export async function buildMenuKickoff(input: {
     await clearAgendaSelection(input.conversationId);
     await saveMenuState(input.conversationId, node);
   }
-  return formatMenu(node, { greeting: menuGreeting(input.contactName, input.minutes) });
+  return formatMenu(node, {
+    greeting: await agroMenuGreeting(input.contactId, input.contactName, input.minutes, forms),
+  });
+}
+
+async function agroMenuGreeting(
+  contactId: string,
+  contactName: string,
+  minutes: number,
+  forms: MenuForm[],
+): Promise<string> {
+  const agro = forms.some((form) => form.questionnaireId.startsWith('agro-preset:'));
+  if (!agro) return menuGreetingWithPlace(contactName, minutes);
+  const companyId = await resolveAgroCompanyId(forms);
+  const scope = await producerScopeForContact(companyId, contactId);
+  return menuGreetingWithPlace(contactName, minutes, agroPlaceLabel(scope));
 }
 
 async function runOption(
@@ -253,6 +297,20 @@ async function runOption(
     const node = resolveNode(option.target, forms, cycles, ctx.settings, current.node);
     const only = singleRegisterOption(node);
     if (only) return runOption(only, node, ctx);
+    if (option.target.startsWith('form:')) {
+      const form = forms.find((item) => item.questionnaireId === option.target?.slice('form:'.length));
+      const cycle = form ? cycles.find((item) => item.questionnaireId === form.questionnaireId) : undefined;
+      if (form && cycle?.status === 'completed') {
+        const context = await openCycleContext(form.questionnaireId, input.contactId, input.date);
+        if (context && (isRepeatableCountQuestionnaire(context.questionnaire) || isAgroBotKind(form.kind))) {
+          return runOption(
+            { key: option.key, label: form.name, action: 'register', target: form.questionnaireId },
+            node,
+            ctx,
+          );
+        }
+      }
+    }
     return showNode(input.conversationId, node);
   }
   if (option.action === 'human') {
@@ -284,8 +342,71 @@ async function runOption(
 
   const form = forms.find((item) => item.questionnaireId === option.target);
   if (!form) return ctx.showMain('Esse formulário não está mais disponível.');
-  const context = await openCycleContext(form.questionnaireId, input.contactId, input.date);
+  let context = await openCycleContext(form.questionnaireId, input.contactId, input.date);
   if (!context) return ctx.showMain('Esse formulário está sem perguntas configuradas.');
+  const countAppend =
+    option.action === 'register' &&
+    context.cycle.status === 'completed' &&
+    isRepeatableCountQuestionnaire(context.questionnaire);
+  if (countAppend) {
+    await reopenCycle(context.cycle.id);
+    const question = context.questionnaire.questions.find((item) => countQuestionField(item));
+    const saved = question
+      ? context.answers.find((answer) => answer.question_id === question.id)?.answer_text || ''
+      : '';
+    const state = readOpenCount<Record<string, string>>(saved);
+    if (question && state?.understood.length) {
+      await upsertAnswers(context.cycle.id, [
+        { questionId: question.id, text: markOpenCount({ open: true, understood: state.understood }), type: 'text' },
+      ]);
+    }
+    context = (await openCycleContext(form.questionnaireId, input.contactId, input.date)) || context;
+    await clearMenuState(input.conversationId);
+    await saveBotMode(input.conversationId, {
+      kind: 'question',
+      cycleId: context.cycle.id,
+      questionId: question?.id || context.missing[0]?.id || '',
+    });
+    await setConversationCycleContext(input.conversationId, context.cycle.id, false);
+    const already = describeOpenCount(saved);
+    return {
+      handled: true,
+      cycle: context,
+      text: [
+        already ? `Já está neste registro: ${already}.` : '',
+        'Pode mandar mais itens para somar.',
+        COUNT_CONTINUE_HINT,
+      ]
+        .filter(Boolean)
+        .join('\n'),
+      detail: 'menu: complementar registro',
+    };
+  }
+  const agroAppend =
+    option.action === 'register' &&
+    context.cycle.status === 'completed' &&
+    isAgroBotKind(form.kind);
+  if (agroAppend) {
+    const previous = context;
+    const fresh = await openFreshCycle(form.questionnaireId, input.contactId, input.date);
+    const seeded = previous.answers.filter((answer) => {
+      const question = previous.questionnaire.questions.find((item) => item.id === answer.question_id);
+      const field = String(question?.export_field || '');
+      return field === 'propertyName' || field === 'plantedOn' || field === 'harvestedOn' || field === 'deliveredOn' || field === 'costOn';
+    });
+    if (seeded.length) {
+      await upsertAnswers(
+        fresh.id,
+        seeded.map((answer) => ({
+          questionId: answer.question_id,
+          text: answer.answer_text,
+          type: answer.answer_type,
+          mediaUrl: answer.media_url,
+        })),
+      );
+    }
+    context = (await openCycleContext(form.questionnaireId, input.contactId, input.date)) || context;
+  }
   const label = `${menuKindLabel(form.kind)} · ${form.name}`;
   const summary = formsAnswersSummary(context.questionnaire.questions, context.answers);
 
@@ -306,7 +427,7 @@ async function runOption(
     questionId: context.missing[0]?.id || context.questionnaire.questions[0]?.id || '',
   });
   await unskipFormsBotQuestionnaire(input.contactId, input.date, form.questionnaireId);
-  const editing = option.action === 'correct' || context.cycle.status === 'completed';
+  const editing = option.action === 'correct' || (context.cycle.status === 'completed' && !agroAppend);
   // Correção/acréscimo em ciclo concluído: marca a conversa como “aguardando edição”
   // para a próxima mensagem ir ao questionário, e não reabrir o menu.
   await setConversationCycleContext(input.conversationId, context.cycle.id, editing);
@@ -377,7 +498,16 @@ async function openCycleContext(
   const cycle = await getOrCreateCycle(questionnaireId, contactId, date);
   const questionnaire = await getQuestionnaireForCycle(cycle);
   if (!questionnaire?.questions.length) return undefined;
-  return toCycleContext(cycle, questionnaire, await listCycleAnswers(cycle.id));
+  const answers = await seedAgroKnownProperty({
+    cycleId: cycle.id,
+    contactId,
+    companyId: questionnaire.companyOdooId || '',
+    formKind: questionnaire.formKind,
+    status: cycle.status,
+    questions: questionnaire.questions,
+    answers: await listCycleAnswers(cycle.id),
+  });
+  return toCycleContext(cycle, questionnaire, answers);
 }
 
 /** Padrões Forms com Bot atribuídos ao contato — em qualquer dia da semana. */
@@ -424,14 +554,27 @@ function menuStatus(status: string): MenuCycleStatus {
   return 'open';
 }
 
-async function readMenuState(conversationId: string, contactId: string): Promise<MenuState | undefined> {
+function menuPromptVisible(lastBotText: string): boolean {
+  return (
+    /O que deseja fazer hoje\?/.test(lastBotText) ||
+    /Você está no menu/.test(lastBotText) ||
+    /Digite \*menu\* a qualquer momento/.test(lastBotText) ||
+    /Digite o número da opção/.test(lastBotText)
+  );
+}
+
+async function readMenuState(
+  conversationId: string,
+  contactId: string,
+  ignoreTtl = false,
+): Promise<MenuState | undefined> {
   const row = await one<{ node_json: string; shown_at: string }>(
     `SELECT node_json, shown_at FROM conversation_menu_state WHERE conversation_id = $1`,
     [conversationId],
   );
   if (!row?.shown_at) return undefined;
   const shownMs = Date.parse(row.shown_at);
-  if (!Number.isFinite(shownMs) || Date.now() - shownMs > MENU_TTL_MS) return undefined;
+  if (!ignoreTtl && (!Number.isFinite(shownMs) || Date.now() - shownMs > MENU_TTL_MS)) return undefined;
   // Disparo agendado ou lembrete depois do menu: a próxima mensagem responde a eles, não ao menu.
   const later = await one<{ id: string }>(
     `SELECT id FROM questionnaire_cycles

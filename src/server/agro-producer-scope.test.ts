@@ -1,6 +1,13 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
-import { matchScopedPlot, matchScopedProperty, type ScopedProperty } from './agro-producer-scope.js';
+import {
+  agroPlaceLabel,
+  matchScopedPlot,
+  matchScopedProperty,
+  uniqueScopedProperty,
+  type ProducerScope,
+  type ScopedProperty,
+} from './agro-producer-scope.js';
 
 const properties: ScopedProperty[] = [
   {
@@ -24,6 +31,19 @@ test('casa a propriedade do produtor e ignora a dos outros', () => {
   assert.equal(matchScopedProperty(properties, 'Sítio do vizinho'), undefined);
   assert.equal(matchScopedProperty([properties[0]], '')?.id, 'fazenda');
   assert.equal(matchScopedProperty(properties, ''), undefined);
+});
+
+test('uma propriedade só já identifica o sítio', () => {
+  const one: ProducerScope = {
+    producerId: 'p1',
+    producerName: 'Francisco Stramowski',
+    properties: [{ id: 'sitio', name: 'Sítio São Jorge', plots: [] }],
+  };
+  const many: ProducerScope = { ...one, properties };
+  assert.equal(uniqueScopedProperty(one)?.name, 'Sítio São Jorge');
+  assert.equal(uniqueScopedProperty(many), undefined);
+  assert.equal(agroPlaceLabel(one), 'Sítio São Jorge');
+  assert.equal(agroPlaceLabel(many), 'Fazenda Wagner / Sítio Norte');
 });
 
 test('talhão 1 ambíguo entre propriedades não escolhe sozinho', () => {

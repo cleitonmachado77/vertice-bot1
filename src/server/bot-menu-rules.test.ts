@@ -12,6 +12,7 @@ import {
   matchMenuOption,
   menuFormName,
   menuGreeting,
+  menuGreetingWithPlace,
   normalizeMenuForms,
   singleRegisterOption,
   type MenuCycle,
@@ -156,6 +157,20 @@ test('formatação numerada com rodapé e “0) Voltar” no fim', () => {
   });
   assert.match(main, /^Bom dia, Cleiton! O que deseja\?\n\n1\) Ademir - Compras/);
   assert.match(main, /Digite \*menu\*/);
+
+  const agro = formatMenu(
+    buildMainMenu({
+      forms: normalizeMenuForms([
+        { questionnaire_id: 'agro-preset:a1', name: '[Agro] Plantio · Semana', form_kind: 'agro_plantio' },
+      ]),
+      cycles: none,
+      attendant: false,
+      title: 'O que deseja fazer hoje?',
+    }),
+    { greeting: menuGreetingWithPlace('Francisco Stramowski', 9 * 60, 'Sítio São Jorge') },
+  );
+  assert.match(agro, /^Bom dia, Francisco! Sítio São Jorge\. O que deseja fazer hoje\?\n\n1\) Plantio/);
+  assert.match(agro, /Digite \*menu\*/);
 });
 
 test('pergunta aberta recebe a resposta; sem pergunta, o menu', () => {
@@ -204,4 +219,9 @@ test('saudação usa o primeiro nome e ignora nome que é telefone', () => {
   assert.equal(menuGreeting('Cleiton Machado', 9 * 60), 'Bom dia, Cleiton!');
   assert.equal(menuGreeting('+5543991201041', 15 * 60), 'Boa tarde!');
   assert.equal(menuGreeting('', 20 * 60), 'Boa noite!');
+  assert.equal(
+    menuGreetingWithPlace('Francisco Stramowski', 9 * 60, 'Sítio São Jorge'),
+    'Bom dia, Francisco! Sítio São Jorge.',
+  );
+  assert.equal(menuGreetingWithPlace('Francisco Stramowski', 9 * 60), 'Bom dia, Francisco!');
 });

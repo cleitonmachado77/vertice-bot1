@@ -80,8 +80,10 @@ test('o bot da separação grava a sigla e recusa texto fora do padrão', async 
   });
   assert.equal(accepted?.kind, 'answers');
   if (accepted?.kind !== 'answers') return;
-  assert.equal(accepted.summary, '50 PTS');
-  assert.deepEqual(JSON.parse(accepted.accepted[0].text), [{ code: 'PTS', quantity: '50' }]);
+  assert.equal(accepted.detail, 'separação de bags aberta');
+  assert.match(accepted.summary, /50 PTS/);
+  assert.match(accepted.summary, /diga não/);
+  assert.match(accepted.accepted[0].text, /^\[novo\?\]/);
 
   const rejected = await tryFormsBotCapture({
     inbound: '50',
@@ -128,9 +130,80 @@ test('o bot da separação grava a sigla e recusa texto fora do padrão', async 
   });
   assert.equal(fixed?.kind, 'answers');
   if (fixed?.kind !== 'answers') return;
-  assert.equal(fixed.detail, 'separação de bags');
-  assert.deepEqual(JSON.parse(fixed.accepted[0].text), [
+  assert.equal(fixed.detail, 'separação de bags aberta');
+  assert.match(fixed.summary, /50 PTS/);
+  assert.match(fixed.summary, /10 PAP/);
+
+  const closed = await tryFormsBotCapture({
+    inbound: 'não',
+    questionnaire,
+    questions: [question],
+    alreadySaved: [
+      {
+        id: 'a1',
+        cycle_id: 'c1',
+        question_id: 'q1',
+        answer_text: fixed.accepted[0].text,
+        answer_type: 'text',
+        media_url: '',
+      },
+    ],
+    history: [],
+    pendingQuestionId: 'q1',
+  });
+  assert.equal(closed?.kind, 'answers');
+  if (closed?.kind !== 'answers') return;
+  assert.equal(closed.detail, 'separação de bags');
+  assert.deepEqual(JSON.parse(closed.accepted[0].text), [
     { code: 'PTS', quantity: '50' },
     { code: 'PAP', quantity: '10' },
   ]);
+});
+
+test('segunda mensagem de bags soma no mesmo tipo', async () => {
+  const question: QuestionnaireQuestion = {
+    id: 'q1',
+    questionnaire_id: `forms-preset:${BAG_SEPARATION_PRESET_ID}`,
+    body: 'Quantidade e sigla (ex.: 50 pts). Se forem vários: 50 pts, 20 lat',
+    expected_type: 'any',
+    export_field: 'qty_on_hand',
+    sort_order: 0,
+    fixed_value: '',
+  };
+  const questionnaire = {
+    id: question.questionnaire_id,
+    sourcePresetId: BAG_SEPARATION_PRESET_ID,
+    questions: [question],
+  } as Questionnaire;
+  const first = await tryFormsBotCapture({
+    inbound: '3 cri',
+    questionnaire,
+    questions: [question],
+    alreadySaved: [],
+    history: [],
+    pendingQuestionId: 'q1',
+  });
+  assert.equal(first?.kind, 'answers');
+  if (first?.kind !== 'answers') return;
+  const second = await tryFormsBotCapture({
+    inbound: '2 cri, 1 fer',
+    questionnaire,
+    questions: [question],
+    alreadySaved: [
+      {
+        id: 'a1',
+        cycle_id: 'c1',
+        question_id: 'q1',
+        answer_text: first.accepted[0].text,
+        answer_type: 'text',
+        media_url: '',
+      },
+    ],
+    history: [],
+    pendingQuestionId: 'q1',
+  });
+  assert.equal(second?.kind, 'answers');
+  if (second?.kind !== 'answers') return;
+  assert.match(second.summary, /5 CRI/);
+  assert.match(second.summary, /1 FER/);
 });

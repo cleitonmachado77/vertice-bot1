@@ -935,7 +935,14 @@ const materializeInflight = new Map<string, Promise<void>>();
 export function ensureCycleMaterialized(cycleId: string): Promise<void> {
   const current = materializeInflight.get(cycleId);
   if (current) return current;
-  const job = outsideTransaction(() => onQuestionnaireCycleCompleted(cycleId)).finally(() => {
+  const job = outsideTransaction(async () => {
+    const cycle = await one<{ status: string }>(
+      `SELECT status FROM questionnaire_cycles WHERE id = $1`,
+      [cycleId],
+    );
+    if (cycle?.status !== 'completed') return;
+    await onQuestionnaireCycleCompleted(cycleId);
+  }).finally(() => {
     materializeInflight.delete(cycleId);
   });
   materializeInflight.set(cycleId, job);

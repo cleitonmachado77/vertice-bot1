@@ -1,5 +1,5 @@
 import { completeChat } from './agent.js';
-import { withTransaction } from './db.js';
+import { one, withTransaction } from './db.js';
 import {
   deleteCycleAnswers,
   listCycleAnswers,
@@ -69,11 +69,48 @@ async function applyEditPlan(
     await deleteCycleAnswers(input.cycleId, plan.clearQuestionIds);
   }
 
-  const accepted = filterAccepted(
+  let accepted = filterAccepted(
     normalizeExtractedAnswers(plan.answers, input.questions, input.questions),
     input.questions,
     input.media,
   );
+  const questionnaire = await one<{ form_kind: string; company_odoo_id: string }>(
+    `SELECT COALESCE(q.form_kind, '') AS form_kind, COALESCE(q.company_odoo_id, '') AS company_odoo_id
+     FROM questionnaire_cycles c
+     JOIN questionnaires q ON q.id = c.questionnaire_id
+     WHERE c.id = $1`,
+    [input.cycleId],
+  );
+  if (accepted.length && questionnaire) {
+    const { persistAcceptedAnswers } = await import('./questionnaire-persist.js');
+    const persisted = await persistAcceptedAnswers({
+      cycleId: input.cycleId,
+      questions: input.questions,
+      alreadySaved: input.alreadySaved,
+      accepted,
+      media: input.media,
+      mediaUrl: input.mediaUrl,
+      formKind: questionnaire.form_kind,
+      companyOdooId: questionnaire.company_odoo_id,
+    });
+    accepted = persisted.answers
+      .filter((row) => accepted.some((item) => item.questionId === row.question_id))
+      .map((row) => ({ questionId: row.question_id, text: row.answer_text, type: row.answer_type }));
+    const complete = persisted.complete;
+    if (complete) await markCycleCompleted(input.cycleId);
+    else await reopenCycle(input.cycleId);
+    return {
+      text: editReply(input.contactName, plan.action),
+      source: 'model',
+      detail:
+        plan.action === 'delete'
+          ? 'questionário apagado/parcialmente apagado'
+          : plan.action === 'correct'
+            ? 'questionário corrigido'
+            : 'questionário atualizado',
+      completed: complete,
+    };
+  }
   let answers = input.alreadySaved;
   if (accepted.length) {
     answers = await upsertAnswers(

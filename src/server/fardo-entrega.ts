@@ -9,7 +9,8 @@ import {
   type BagReading,
 } from './bag-materials.js';
 import { many, run } from './db.js';
-import { FARDO_ENTREGA_FIELD, isMarkedNewValue, markNewValue, unmarkNewValue } from './forms-bot-fields.js';
+import { FARDO_ENTREGA_FIELD, isMarkedNewValue, unmarkNewValue } from './forms-bot-fields.js';
+import { COUNT_CONTINUE_HINT, isCountDoneAnswer, markOpenCount, readOpenCount } from './count-collection.js';
 import { createFormDocument, getFormDocument, saveFormDocument, type FormDocument } from './forms.js';
 import { getFormPresetById } from './forms-presets.js';
 import { addFardoTypeStock } from './odoo-stock-count.js';
@@ -105,9 +106,32 @@ export async function answerFardoEntrega(input: {
   if (!answering) return null;
 
   const saved = String(input.alreadySaved.find((row) => row.question_id === question.id)?.answer_text || '');
+  const previous = readOpenCount<FardoEntrega>(saved)?.understood || readPartial(saved);
+  if (isCountDoneAnswer(input.inbound)) {
+    if (!previous.length) {
+      return {
+        kind: 'reask',
+        text: fardoEntregaClarification([], ['informe quantos fardos e o tipo. Ex.: 3 pts']),
+        pendingQuestionId: question.id,
+      };
+    }
+    const summary = previous.map((item) => `${item.quantity} fardo ${item.code}`).join(', ');
+    return {
+      kind: 'answers',
+      accepted: [
+        {
+          questionId: question.id,
+          text: JSON.stringify(previous.map((item) => ({ code: item.code, quantity: item.quantity }))),
+          type: 'text',
+        },
+      ],
+      summary,
+      detail: 'entrega de fardos',
+    };
+  }
   const materials = materialsForCompany(Number(input.questionnaire.companyOdooId || 0));
   const reading = interpretFardoEntregas(input.inbound, materials);
-  const understood = mergeEntregas([...readPartial(saved), ...reading.understood]);
+  const understood = mergeEntregas([...previous, ...reading.understood]);
   if (!reading.understood.length && !reading.unknown.length) {
     return {
       kind: 'reask',
@@ -120,23 +144,17 @@ export async function answerFardoEntrega(input: {
     if (!understood.length) return { kind: 'reask', text, pendingQuestionId: question.id };
     return {
       kind: 'answers',
-      accepted: [{ questionId: question.id, text: markNewValue(JSON.stringify({ understood })), type: 'text' }],
-      summary: text,
+      accepted: [{ questionId: question.id, text: markOpenCount({ open: true, understood }), type: 'text' }],
+      summary: `${text}\n\n${COUNT_CONTINUE_HINT}`,
       detail: 'entrega de fardos parcial',
     };
   }
   const summary = understood.map((item) => `${item.quantity} fardo ${item.code}`).join(', ');
   return {
     kind: 'answers',
-    accepted: [
-      {
-        questionId: question.id,
-        text: JSON.stringify(understood.map((item) => ({ code: item.code, quantity: item.quantity }))),
-        type: 'text',
-      },
-    ],
-    summary,
-    detail: 'entrega de fardos',
+    accepted: [{ questionId: question.id, text: markOpenCount({ open: true, understood }), type: 'text' }],
+    summary: `Entendi: ${summary}.\n\n${COUNT_CONTINUE_HINT}`,
+    detail: 'entrega de fardos aberta',
   };
 }
 
@@ -267,16 +285,21 @@ async function saveFardoEntrega(input: {
     source_preset_id: input.sourcePresetId,
     fardo_flow: 'entrega_direta',
   };
-  if (input.previous?.header.stock_applied) return input.previous;
   const lines = [{ values: { product: 'Fardo', quantity: input.item.quantity, uom: 'Unidade' } }];
   const companyId = Number(input.companyOdooId || 0);
-  if (!header.stock_applied && companyId) {
+  const alreadyApplied = Boolean(input.previous?.header.stock_applied);
+  const appliedQty = alreadyApplied
+    ? Number(input.previous?.header.stock_qty || input.previous?.header.input_qty || 0)
+    : 0;
+  const delta = alreadyApplied ? Number(input.item.quantity) - appliedQty : Number(input.item.quantity);
+  if (companyId && delta !== 0) {
     try {
-      const stock = await addFardoTypeStock(companyId, input.item.code, Number(input.item.quantity));
+      const stock = await addFardoTypeStock(companyId, input.item.code, delta);
       header.odoo_id = String(stock.templateId);
       header.odoo_variant_id = String(stock.variantId);
       header.qty_on_hand = String(stock.balance);
-      header.stock_applied = input.cycleId;
+      header.stock_applied = input.previous?.header.stock_applied || input.cycleId;
+      header.stock_qty = input.item.quantity;
       header.odoo_state = 'done';
       header.odoo_synced_at = new Date().toISOString();
       header.odoo_sync_error = '';

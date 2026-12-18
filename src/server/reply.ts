@@ -59,7 +59,8 @@ import {
 } from './forms-bot-agenda.js';
 import { isFormsCatalogListAsk } from './forms-bot-catalog-context.js';
 import { looksLikeHumanHandoff } from './human-handoff.js';
-import { tryBotMenu } from './bot-menu.js';
+import { isAgroBotKind } from './agro-bot-fields.js';
+import { botMenuSettings, buildMenuKickoff, tryBotMenu } from './bot-menu.js';
 import { enqueueOutbound } from './outbound-outbox.js';
 import {
   getContact,
@@ -129,9 +130,6 @@ async function answerInboundTransaction(input: AnswerInboundInput): Promise<Agen
 
   const marker = `agent-reply:${input.messageId}`;
   if (await hasEvent(marker)) return empty('Resposta já enfileirada');
-  const followed = createdAt ? await hasLaterOutbound(input.conversationId, createdAt) : false;
-  if (followed) return empty('Conversa já seguida');
-
   const conversation = await getConversation(input.conversationId);
   const contactId = input.contactId || conversation?.contact_id || '';
   const contact = contactId ? await getContact(contactId) : undefined;
@@ -530,6 +528,34 @@ async function answerInboundTransaction(input: AnswerInboundInput): Promise<Agen
     if (note) draft = { ...draft, text: `${draft.text}\n\n${note}` };
   }
 
+  // Após concluir, o menu numerado volta para escolher de novo a mesma opção ou outra.
+  if (
+    draft?.text &&
+    'completed' in draft &&
+    draft.completed &&
+    contactId &&
+    cycle &&
+    (isFormsBotQuestionnaire(cycle.questionnaire) || isAgroBotKind(cycle.questionnaire.formKind)) &&
+    botMenuSettings().enabled &&
+    !String(draft.detail || '').startsWith('agenda Forms')
+  ) {
+    const menu = await buildMenuKickoff({
+      contactId,
+      contactName: contactName || '',
+      conversationId: input.conversationId,
+      date: clock.date,
+      minutes: clock.minutes,
+    });
+    if (menu) {
+      draft = {
+        ...draft,
+        text: `${draft.text}\n\n${menu}`,
+        detail: `${draft.detail} · menu`,
+        completed: false,
+      };
+    }
+  }
+
   // Após concluir um Forms Bot, oferece os outros pendentes do dia.
   if (
     draft?.text &&
@@ -865,12 +891,3 @@ function foldText(value: string): string {
     .trim();
 }
 
-async function hasLaterOutbound(conversationId: string, createdAt: string): Promise<boolean> {
-  const row = await one<{ id: string }>(
-    `SELECT id FROM messages
-     WHERE conversation_id = $1 AND direction = 'OUTBOUND' AND created_at > $2
-     LIMIT 1`,
-    [conversationId, createdAt],
-  );
-  return Boolean(row);
-}

@@ -24,11 +24,11 @@ async function catalogFor(companyId: string): Promise<Catalog> {
   return catalog;
 }
 
-/** Plantio pode abrir talhão novo; nas demais abas a área precisa existir. */
+/** Catálogo do produtor: produto, propriedade e talhão precisam existir. */
 function checkedField(kind: AgroBotKind, field: string): boolean {
   if (field === 'productName' || field === 'propertyName') return true;
   if (field === 'partnerName') return kind === 'agro_entrega';
-  if (field === 'plotName') return kind !== 'agro_plantio';
+  if (field === 'plotName') return kind !== 'agro_entrega';
   return false;
 }
 
@@ -95,7 +95,7 @@ export async function checkAgroCatalogAnswers(input: {
 const NOUN: Record<string, string> = {
   productName: 'o produto',
   partnerName: 'o local de entrega',
-  plotName: 'a área',
+  plotName: 'o talhão',
   propertyName: 'a propriedade',
 };
 

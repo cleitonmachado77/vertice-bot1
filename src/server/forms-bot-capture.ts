@@ -9,7 +9,8 @@ import { FARDO_PRODUCTION_PRESET_ID, fardoClarification, interpretFardoRuns, typ
 import { answerFardoEntrega } from './fardo-entrega.js';
 import { answerFardoSale } from './fardo-sale.js';
 import { agroSuggestionPrompt } from './agro-answer-check.js';
-import { isAgroBotKind } from './agro-bot-fields.js';
+import { AGRO_CONTINUE_HINT, isAgroBotKind } from './agro-bot-fields.js';
+import { agroQuestionBody } from './agro-extract.js';
 import { isFormsBotQuestionnaire } from './forms-bot-agenda.js';
 import {
   buildFormsBotGuidedPrompt,
@@ -32,7 +33,6 @@ import {
   isLinesMoreDoneAnswer,
   isMarkedNewValue,
   isQuantityOnly,
-  markNewValue,
   linesProductAwaitingQuantity,
   markPendingProduct,
   mentionsNoMoreLines,
@@ -57,6 +57,7 @@ import type { ExtractedAnswer } from './questionnaire-extraction.js';
 import { defaultQuestionnaireReply } from './questionnaire-replies.js';
 import type { Questionnaire, QuestionnaireQuestion } from './questionnaires.js';
 import { captureRsuRecebimento } from './rsu-recebimento.js';
+import { COUNT_CONTINUE_HINT, isCountDoneAnswer, markOpenCount, readOpenCount } from './count-collection.js';
 
 export { describeLinesAnswer };
 export { buildFormsCatalogBrief as catalogContextBrief };
@@ -192,9 +193,13 @@ export async function missingPromptFor(
       );
       const rest = missing
         .filter((question) => question.id !== rejected.id && !markedAnswerFor(question, answers))
-        .map((question) => question.body);
-      return [suggestion, ...rest].join('\n');
+        .map((question) => agroQuestionBody(questionnaire.formKind, String(question.export_field || ''), question.body));
+      return [suggestion, ...rest, AGRO_CONTINUE_HINT].filter(Boolean).join('\n');
     }
+    const questions = missing
+      .map((question) => agroQuestionBody(questionnaire.formKind, String(question.export_field || ''), question.body))
+      .join('\n');
+    return [questions, AGRO_CONTINUE_HINT].filter(Boolean).join('\n\n');
   }
   return missing.map((item, index) => `${index + 1}) ${item.body}`).join('\n');
 }
@@ -604,9 +609,32 @@ function captureBagCount(input: {
   if (!answering) return null;
 
   const saved = String(input.alreadySaved.find((row) => row.question_id === question.id)?.answer_text || '');
+  const previous = readOpenCount<BagCount>(saved)?.understood || readBagPartial(saved);
+  if (isCountDoneAnswer(input.inbound)) {
+    if (!previous.length) {
+      return {
+        kind: 'reask',
+        text: bagClarification([], ['informe a quantidade e o tipo. Ex.: 50 pap, 20 pet']),
+        pendingQuestionId: question.id,
+      };
+    }
+    const summary = previous.map((item) => `${item.quantity} ${item.code}`).join(', ');
+    return {
+      kind: 'answers',
+      accepted: [
+        {
+          questionId: question.id,
+          text: JSON.stringify(previous.map((item) => ({ code: item.code, quantity: item.quantity }))),
+          type: 'text',
+        },
+      ],
+      summary,
+      detail: 'separação de bags',
+    };
+  }
   const materials = materialsForCompany(Number(input.questionnaire.companyOdooId || 0));
   const reading = interpretBagCounts(input.inbound, materials);
-  const understood = mergeBagCounts(readBagPartial(saved), reading.understood);
+  const understood = mergeBagCounts(previous, reading.understood);
   if (!reading.understood.length && !reading.unknown.length) {
     return {
       kind: 'reask',
@@ -619,23 +647,17 @@ function captureBagCount(input: {
     if (!understood.length) return { kind: 'reask', text, pendingQuestionId: question.id };
     return {
       kind: 'answers',
-      accepted: [{ questionId: question.id, text: markNewValue(JSON.stringify({ understood })), type: 'text' }],
-      summary: text,
+      accepted: [{ questionId: question.id, text: markOpenCount({ open: true, understood }), type: 'text' }],
+      summary: `${text}\n\n${COUNT_CONTINUE_HINT}`,
       detail: 'separação de bags parcial',
     };
   }
-  const summary = understood.map((item) => `${item.quantity} ${item.code}`).join(', ');
+  const summary = understood.map((item) => `${item.quantity} ${item.code} (${item.name})`).join(', ');
   return {
     kind: 'answers',
-    accepted: [
-      {
-        questionId: question.id,
-        text: JSON.stringify(understood.map((item) => ({ code: item.code, quantity: item.quantity }))),
-        type: 'text',
-      },
-    ],
-    summary,
-    detail: 'separação de bags',
+    accepted: [{ questionId: question.id, text: markOpenCount({ open: true, understood }), type: 'text' }],
+    summary: `Entendi: ${summary}.\n\n${COUNT_CONTINUE_HINT}`,
+    detail: 'separação de bags aberta',
   };
 }
 
@@ -660,10 +682,42 @@ function captureFardoRun(input: {
   if (!answering) return null;
 
   const saved = String(input.alreadySaved.find((row) => row.question_id === question.id)?.answer_text || '');
+  const open = readOpenCount<FardoRun>(saved);
+  const previous = open?.understood || readFardoPartial(saved);
+  const pending = open?.pending;
+  if (isCountDoneAnswer(input.inbound)) {
+    if (pending) {
+      return {
+        kind: 'reask',
+        text: `Ainda falta quantos fardos saíram de ${pending.raw}. Ex.: 1 fardo`,
+        pendingQuestionId: question.id,
+      };
+    }
+    if (!previous.length) {
+      return {
+        kind: 'reask',
+        text: fardoClarification([], ['informe os bags e os fardos. Ex.: 10 pap, 1 fardo']),
+        pendingQuestionId: question.id,
+      };
+    }
+    const summary = previous.map((item) => `${item.bags} bags ${item.code} → ${item.fardos} fardo`).join(', ');
+    return {
+      kind: 'answers',
+      accepted: [
+        {
+          questionId: question.id,
+          text: JSON.stringify(previous.map((item) => ({ code: item.code, bags: item.bags, fardos: item.fardos }))),
+          type: 'text',
+        },
+      ],
+      summary,
+      detail: 'produção de fardos',
+    };
+  }
   const materials = materialsForCompany(Number(input.questionnaire.companyOdooId || 0));
-  const reading = interpretFardoRuns(input.inbound, materials);
-  const understood = mergeFardoRuns(readFardoPartial(saved), reading.understood);
-  if (!reading.understood.length && !reading.unknown.length) {
+  const reading = interpretFardoRuns(input.inbound, materials, { pending, keepPending: true });
+  const understood = mergeFardoRuns(previous, reading.understood);
+  if (!reading.understood.length && !reading.unknown.length && !reading.pending) {
     return {
       kind: 'reask',
       text: fardoClarification([], ['informe os bags e os fardos. Ex.: 10 pap, 1 fardo']),
@@ -672,26 +726,47 @@ function captureFardoRun(input: {
   }
   if (reading.unknown.length) {
     const text = fardoClarification(understood, reading.unknown);
-    if (!understood.length) return { kind: 'reask', text, pendingQuestionId: question.id };
+    if (!understood.length && !reading.pending) return { kind: 'reask', text, pendingQuestionId: question.id };
     return {
       kind: 'answers',
-      accepted: [{ questionId: question.id, text: markNewValue(JSON.stringify({ understood })), type: 'text' }],
-      summary: text,
+      accepted: [
+        {
+          questionId: question.id,
+          text: markOpenCount({ open: true, understood, pending: reading.pending }),
+          type: 'text',
+        },
+      ],
+      summary: `${text}\n\n${COUNT_CONTINUE_HINT}`,
       detail: 'produção de fardos parcial',
     };
   }
+  if (reading.pending && !reading.understood.length) {
+    return {
+      kind: 'answers',
+      accepted: [
+        {
+          questionId: question.id,
+          text: markOpenCount({ open: true, understood, pending: reading.pending }),
+          type: 'text',
+        },
+      ],
+      summary: `Anotei ${reading.pending.raw}. Quantos fardos saíram desse tipo?\n\n${COUNT_CONTINUE_HINT}`,
+      detail: 'produção de fardos aberta',
+    };
+  }
   const summary = understood.map((item) => `${item.bags} bags ${item.code} → ${item.fardos} fardo`).join(', ');
+  const wait = reading.pending ? `\nAnotei ${reading.pending.raw}. Quantos fardos saíram desse tipo?` : '';
   return {
     kind: 'answers',
     accepted: [
       {
         questionId: question.id,
-        text: JSON.stringify(understood.map((item) => ({ code: item.code, bags: item.bags, fardos: item.fardos }))),
+        text: markOpenCount({ open: true, understood, pending: reading.pending }),
         type: 'text',
       },
     ],
-    summary,
-    detail: 'produção de fardos',
+    summary: `Entendi: ${summary}.${wait}\n\n${COUNT_CONTINUE_HINT}`,
+    detail: 'produção de fardos aberta',
   };
 }
 
@@ -707,7 +782,15 @@ function readFardoPartial(text: string): FardoRun[] {
 
 function mergeFardoRuns(previous: FardoRun[], next: FardoRun[]): FardoRun[] {
   const byCode = new Map<string, FardoRun>();
-  for (const item of [...previous, ...next]) byCode.set(item.code, item);
+  for (const item of [...previous, ...next]) {
+    const current = byCode.get(item.code);
+    if (!current) {
+      byCode.set(item.code, { ...item });
+      continue;
+    }
+    current.bags = String(Number(current.bags) + Number(item.bags));
+    current.fardos = String(Number(current.fardos) + Number(item.fardos));
+  }
   return [...byCode.values()];
 }
 
@@ -723,7 +806,14 @@ function readBagPartial(text: string): BagCount[] {
 
 function mergeBagCounts(previous: BagCount[], next: BagCount[]): BagCount[] {
   const byCode = new Map<string, BagCount>();
-  for (const item of [...previous, ...next]) byCode.set(item.code, item);
+  for (const item of [...previous, ...next]) {
+    const current = byCode.get(item.code);
+    if (!current) {
+      byCode.set(item.code, { ...item });
+      continue;
+    }
+    current.quantity = String(Number(current.quantity) + Number(item.quantity));
+  }
   return [...byCode.values()];
 }
 

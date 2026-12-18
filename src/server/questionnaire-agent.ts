@@ -68,6 +68,12 @@ import { formsAnswersSummary } from './forms-bot-closing.js';
 import { isMarkedNewValue } from './forms-bot-fields.js';
 import { persistAcceptedAnswers } from './questionnaire-persist.js';
 import { looseConfirmPrompt, saveBotMode, shouldConfirmLoose } from './conversation-mode.js';
+import { isAgroBotKind } from './agro-bot-fields.js';
+import { extractAgroAnswers } from './agro-extract.js';
+import { listAgroCatalog } from './agro-catalog.js';
+import { producerScopeForContact } from './agro-producer-scope.js';
+import { materializeAgroFromCycle, seedAgroKnownProperty } from './agro-bot.js';
+import { reopenCycle } from './questionnaire-cycles.js';
 
 export type QuestionnaireDraft = {
   text: string;
@@ -96,10 +102,41 @@ export async function draftQuestionnaireReply(input: {
   hints?: ConversationHints;
   conversationId?: string;
 }): Promise<QuestionnaireDraft> {
+  const draft = await collectQuestionnaireReply(input);
+  return finalizeAgroCompletion(input, draft);
+}
+
+async function collectQuestionnaireReply(input: {
+  context: ActiveCycleContext;
+  contactName: string;
+  inbound: string;
+  inboundType: string;
+  mediaUrl: string;
+  history: { direction: string; text: string }[];
+  forceCompletedEdit?: boolean;
+  listQuestionsOnly?: boolean;
+  today?: string;
+  contextBrief?: string;
+  hints?: ConversationHints;
+  conversationId?: string;
+}): Promise<QuestionnaireDraft> {
   const fallback = getSetting('agent_fallback');
   const questions = input.context.questionnaire.questions;
   let alreadySaved = input.context.answers;
   const amending = input.context.cycle.status === 'completed';
+  if (!amending && isAgroBotKind(input.context.questionnaire.formKind)) {
+    alreadySaved = await seedAgroKnownProperty({
+      cycleId: input.context.cycle.id,
+      contactId: input.context.cycle.contact_id,
+      companyId: input.context.questionnaire.companyOdooId || '',
+      formKind: input.context.questionnaire.formKind,
+      status: input.context.cycle.status,
+      questions,
+      answers: alreadySaved,
+    });
+    input.context.answers = alreadySaved;
+    input.context.missing = missingQuestions(questions, alreadySaved);
+  }
   const greetingOrAck = isGreetingOrAck(input.inbound);
 
   // “não” / “sim” / “3” podem ser a resposta da pergunta pendente (ex.: “Mais produtos?”):
@@ -154,6 +191,21 @@ export async function draftQuestionnaireReply(input: {
       detail: 'saudação',
       completed: false,
     };
+  }
+
+  if (!amending && isAgroBotKind(input.context.questionnaire.formKind) && looksLikeAnswerPayload(
+    {
+      type: input.inboundType || 'text',
+      summary: input.inbound,
+      transcript: '',
+      caption: '',
+      mediaUrl: input.mediaUrl,
+      understood: true,
+    },
+    input.inbound,
+  )) {
+    const agroDraft = await tryAgroDeterministicCapture(input, questions, alreadySaved);
+    if (agroDraft) return agroDraft;
   }
 
   if (captured?.kind === 'list' || captured?.kind === 'reask') {
@@ -215,7 +267,10 @@ export async function draftQuestionnaireReply(input: {
     if (
       captured.detail === 'separação de bags parcial' ||
       captured.detail === 'produção de fardos parcial' ||
-      captured.detail === 'entrega de fardos parcial'
+      captured.detail === 'entrega de fardos parcial' ||
+      captured.detail === 'separação de bags aberta' ||
+      captured.detail === 'produção de fardos aberta' ||
+      captured.detail === 'entrega de fardos aberta'
     ) {
       await rememberCyclePrompt(
         input.context.cycle.id,
@@ -1040,4 +1095,102 @@ function mergeAnswersForCheck(
     });
   }
   return [...byId.values()];
+}
+
+async function tryAgroDeterministicCapture(
+  input: {
+    context: ActiveCycleContext;
+    contactName: string;
+    inbound: string;
+    inboundType: string;
+    mediaUrl: string;
+    today?: string;
+  },
+  questions: QuestionnaireQuestion[],
+  alreadySaved: CycleAnswer[],
+): Promise<QuestionnaireDraft | null> {
+  const missing = missingQuestions(questions, alreadySaved);
+  if (!missing.length) return null;
+  const companyId = String(input.context.questionnaire.companyOdooId || '').trim() || '1';
+  const [catalog, scope] = await Promise.all([
+    listAgroCatalog(companyId),
+    producerScopeForContact(companyId, input.context.cycle.contact_id),
+  ]);
+  const accepted = extractAgroAnswers({
+    kind: input.context.questionnaire.formKind,
+    missing,
+    message: input.inbound,
+    products: catalog.products,
+    scope,
+    today: input.today || input.context.cycle.occurrence_date,
+  });
+  if (!accepted.length) return null;
+  const media = {
+    type: 'text',
+    summary: input.inbound,
+    transcript: '',
+    caption: '',
+    mediaUrl: input.mediaUrl,
+    understood: true,
+  };
+  const persisted = await persistAcceptedAnswers({
+    cycleId: input.context.cycle.id,
+    questions,
+    alreadySaved,
+    accepted,
+    media,
+    mediaUrl: input.mediaUrl,
+    formKind: input.context.questionnaire.formKind,
+    companyOdooId: input.context.questionnaire.companyOdooId,
+  });
+  if (!persisted.complete) {
+    await rememberCyclePrompt(input.context.cycle.id, promptQuestionId(persisted.missing), 'agente: agro deterministico');
+  }
+  if (persisted.pendingNew.length) {
+    return {
+      text: await pendingReplyText(input.context, accepted, persisted),
+      source: 'fallback',
+      detail: 'agro deterministico (aguardando)',
+      completed: false,
+    };
+  }
+  const summary = accepted.map((item) => item.text).join('; ');
+  const reply = persisted.complete
+    ? completionReply(input.contactName)
+    : [`Anotei: ${summary}.`, await missingPromptFor(
+        input.context.questionnaire,
+        persisted.missing,
+        persisted.answers,
+        input.context.cycle.contact_id,
+      )].filter(Boolean).join('\n\n');
+  return {
+    text: reply.slice(0, 1500),
+    source: 'fallback',
+    detail: persisted.complete ? 'questionário concluído' : 'agro deterministico',
+    completed: persisted.complete,
+  };
+}
+
+async function finalizeAgroCompletion(
+  input: { context: ActiveCycleContext; contactName: string },
+  draft: QuestionnaireDraft,
+): Promise<QuestionnaireDraft> {
+  if (!draft.completed || !isAgroBotKind(input.context.questionnaire.formKind)) return draft;
+  try {
+    await materializeAgroFromCycle(input.context.cycle.id);
+    return draft;
+  } catch (error) {
+    const reason = error instanceof Error ? error.message : String(error);
+    await reopenCycle(input.context.cycle.id);
+    return {
+      text: [
+        'Não consegui registrar no painel.',
+        `Motivo: ${reason}`,
+        'Pode corrigir e enviar de novo.',
+      ].join('\n'),
+      source: 'fallback',
+      detail: 'agro materializacao falhou',
+      completed: false,
+    };
+  }
 }

@@ -14,6 +14,27 @@ test('produto: sigla, nome parcial e sigla dentro da frase', () => {
   const lettuces = [product('4', 'ALC', 'ALFACE CRESPA'), product('5', 'ALL', 'ALFACE LISA')];
   assert.equal(findCatalogProduct(lettuces, 'alface'), undefined);
   assert.equal(findCatalogProduct(lettuces, 'crespa')?.id, '4');
+  const coara = [
+    product('6', 'ACH', 'ALFACE CRESPA HIDRO - PCTE'),
+    product('7', 'ACK', 'ALFACE CRESPA - KG'),
+    product('8', 'ALC', 'ALFACE CRESPA - PCTE'),
+    product('9', 'ACO', 'ALFACE CRESPA ORGANICA - PCTE'),
+  ];
+  assert.equal(findCatalogProduct(coara, 'ACH')?.id, '6');
+  assert.equal(findCatalogProduct(coara, 'Alface ach')?.id, '6');
+  assert.equal(findCatalogProduct(coara, 'ACK 400 mudas')?.id, '7');
+  assert.equal(findCatalogProduct(coara, 'alface crespa'), undefined);
+});
+
+test('sugere o nome mais curto quando vários começam igual', () => {
+  const closest = suggestClosest('alface crespa', [
+    { label: 'ACH (ALFACE CRESPA HIDRO - PCTE)', keys: ['ACH', 'ALFACE CRESPA HIDRO - PCTE'] },
+    { label: 'ACK (ALFACE CRESPA - KG)', keys: ['ACK', 'ALFACE CRESPA - KG'] },
+    { label: 'ALC (ALFACE CRESPA - PCTE)', keys: ['ALC', 'ALFACE CRESPA - PCTE'] },
+    { label: 'ACO (ALFACE CRESPA ORGANICA - PCTE)', keys: ['ACO', 'ALFACE CRESPA ORGANICA - PCTE'] },
+  ]);
+  assert.ok(closest.includes('ALC (ALFACE CRESPA - PCTE)'));
+  assert.ok(closest.includes('ACK (ALFACE CRESPA - KG)'));
 });
 
 const PRODUCTS = [

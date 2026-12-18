@@ -4,6 +4,7 @@ import { listAgroCatalog } from './agro-catalog.js';
 import {
   AGRO_BOT_CONFIRM,
   AGRO_BOT_LABELS,
+  agroAnswerAreaHa,
   agroAnswerDate,
   agroAnswerYes,
   agroBotFields,
@@ -19,6 +20,8 @@ import {
   matchScopedPlot,
   matchScopedProperty,
   producerScopeForContact,
+  producerScopeForContactId,
+  uniqueScopedProperty,
   type ProducerScope,
 } from './agro-producer-scope.js';
 import { enqueueOutbound } from './outbound-outbox.js';
@@ -30,13 +33,43 @@ import {
   upsertQuestionnaire,
   type Questionnaire,
 } from './questionnaires.js';
-import { listCycleAnswers, markCycleNotified, openFreshCycle, rememberCyclePrompt } from './questionnaire-cycles.js';
+import {
+  listCycleAnswers,
+  markCycleNotified,
+  openFreshCycle,
+  rememberCyclePrompt,
+  upsertAnswers,
+  type CycleAnswer,
+} from './questionnaire-cycles.js';
 import { resolveFirstContactTemplate, variablesFor } from './questionnaire-dispatch.js';
 import { getContact } from './store.js';
 import { hasOpenCustomerWindow } from './thread.js';
 
 export function agroBotQuestionnaireId(presetId: string): string {
   return `agro-preset:${presetId}`;
+}
+
+/** Produtor com um sítio só: grava a propriedade e tira a pergunta da coleta. */
+export async function seedAgroKnownProperty(input: {
+  cycleId: string;
+  contactId: string;
+  companyId: string;
+  formKind: string;
+  status: string;
+  questions: Array<{ id: string; export_field?: string }>;
+  answers: CycleAnswer[];
+}): Promise<CycleAnswer[]> {
+  if (!isAgroBotKind(input.formKind) || input.status === 'completed') return input.answers;
+  const question = input.questions.find((item) => String(item.export_field || '').trim() === 'propertyName');
+  if (!question) return input.answers;
+  const current = String(input.answers.find((item) => item.question_id === question.id)?.answer_text || '').trim();
+  if (current) return input.answers;
+  const scope = input.companyId
+    ? await producerScopeForContact(input.companyId, input.contactId)
+    : await producerScopeForContactId(input.contactId);
+  const property = uniqueScopedProperty(scope);
+  if (!property) return input.answers;
+  return upsertAnswers(input.cycleId, [{ questionId: question.id, text: property.name, type: 'text' }]);
 }
 
 export async function syncAgroBotQuestionnaire(preset: AgroPreset): Promise<Questionnaire | null> {
@@ -153,6 +186,15 @@ export async function materializeAgroFromCycle(cycleId: string): Promise<void> {
     const text = String(answer.answer_text || '').trim();
     if (text) values[key] = text;
   }
+  if (!String(values.areaPlanned || '').trim()) {
+    for (const answer of answers) {
+      const area = agroAnswerAreaHa(answer.answer_text || '');
+      if (area) {
+        values.areaPlanned = area;
+        break;
+      }
+    }
+  }
   const today = zonedNow().date;
   const scope = await producerScopeForContact(preset.company_odoo_id, cycle.contact_id || '');
   if (preset.kind === 'agro_plantio') await savePlantingFromBot(preset.company_odoo_id, cycleId, values, today, scope);
@@ -201,7 +243,7 @@ async function notifyAgroMaterializeFailure(cycleId: string, reason: string): Pr
     'Confira a sigla do produto e o código da área (talhão) cadastrados no Agro e envie de novo, ou fale com o suporte.',
   ].join('\n');
   await enqueueOutbound({
-    dedupeKey: `agro-bot:materialize-fail:${cycleId}`,
+    dedupeKey: `agro-bot:materialize-fail:${cycleId}:${Date.now()}`,
     kind: 'text',
     phone,
     text,
@@ -423,6 +465,11 @@ async function savePlantingFromBot(
     [cycleId],
   );
   const bound = bindProducerProperty(scope, values);
+  if (scope && !bound.plotId) {
+    throw new Error(
+      `Talhão "${values.plotName || ''}" não encontrado. Use o código cadastrado (ex.: 1, 2 ou 3).`,
+    );
+  }
   const saved = await savePlanting(
     companyId,
     {
@@ -436,7 +483,7 @@ async function savePlantingFromBot(
       productName: product?.name || named,
       unit: values.unit || product?.uom || '',
       plantedOn: agroAnswerDate(values.plantedOn || '', today),
-plantedQty: values.plantedQty || '',
+      plantedQty: values.plantedQty || '',
       areaPlanned: values.areaPlanned || '',
       notes: values.notes || '',
     },

@@ -24,9 +24,18 @@ export function describeLinesAnswer(text: string): string {
   if (pending) return pending;
   const raw = unmarkNewValue(text);
   try {
-    const rows = JSON.parse(raw) as Array<{ product?: string; quantity?: string }>;
+    const parsed = JSON.parse(raw) as
+      | Array<{ product?: string; quantity?: string; code?: string; bags?: string; fardos?: string }>
+      | { understood?: Array<{ product?: string; code?: string; quantity?: string; bags?: string; fardos?: string }> };
+    const rows = Array.isArray(parsed) ? parsed : parsed?.understood;
     if (Array.isArray(rows)) {
-      return rows.map((row) => `${row.quantity || ''} de ${row.product || ''}`.trim()).join('; ');
+      return rows
+        .map((row) => {
+          if (row.bags && row.fardos) return `${row.bags} bags ${row.code} → ${row.fardos} fardo`;
+          if (row.code) return `${row.quantity || ''} ${row.code}`.trim();
+          return `${row.quantity || ''} de ${row.product || ''}`.trim();
+        })
+        .join('; ');
     }
   } catch {
     /* texto livre */

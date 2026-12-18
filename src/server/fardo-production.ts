@@ -81,25 +81,33 @@ async function saveFardoRun(input: {
     source_cycle_id: input.cycleId,
     source_preset_id: input.sourcePresetId,
   };
-  if (input.previous?.header.stock_applied) return input.previous;
   const lines = [{ values: { product: 'Fardo', quantity: input.item.fardos, uom: 'Unidade' } }];
   const companyId = Number(input.companyOdooId || 0);
-  if (!header.stock_applied && companyId) {
+  const appliedBags = Number(input.previous?.header.stock_bags || input.previous?.header.input_qty || 0);
+  const appliedFardos = Number(
+    input.previous?.header.stock_fardos || input.previous?.lines?.[0]?.values?.quantity || 0,
+  );
+  const alreadyApplied = Boolean(input.previous?.header.stock_applied);
+  const bagsToPost = alreadyApplied ? Number(input.item.bags) - appliedBags : Number(input.item.bags);
+  const fardosToPost = alreadyApplied ? Number(input.item.fardos) - appliedFardos : Number(input.item.fardos);
+  if (companyId && bagsToPost > 0 && fardosToPost > 0) {
     try {
       const order = await registerFardoOrder({
         companyId,
         code: input.item.code,
-        bags: Number(input.item.bags),
-        fardos: Number(input.item.fardos),
+        bags: bagsToPost,
+        fardos: fardosToPost,
         occurrenceDate: header.production_date,
-        existingId: Number(header.odoo_id || 0),
+        existingId: alreadyApplied ? 0 : Number(header.odoo_id || 0),
       });
       header.odoo_id = String(order.id);
       header.order_reference = order.name;
       header.odoo_state = order.state;
       header.odoo_variant_id = String(order.fardoVariantId);
       header.stock_warning = order.warning;
-      header.stock_applied = input.cycleId;
+      header.stock_applied = input.previous?.header.stock_applied || input.cycleId;
+      header.stock_bags = input.item.bags;
+      header.stock_fardos = input.item.fardos;
       header.odoo_synced_at = new Date().toISOString();
       header.odoo_sync_error = '';
       header.odoo_sync_pending = '';

@@ -13,7 +13,9 @@ export type FardoRun = {
   fardos: string;
 };
 
-export type FardoReading = { understood: FardoRun[]; unknown: string[] };
+export type FardoPendingBag = { qty: number; raw: string; rest: string };
+
+export type FardoReading = { understood: FardoRun[]; unknown: string[]; pending?: FardoPendingBag };
 
 const FILLER =
   /^(bags?|fardos?|unidades?|de|do|da|serao|seram|sera|produzidos?|produzir|para|viraram|virou|em|que|foram|foi|usados?|usadas?|usado|criar|criou|criados?|fabricar|fabricou|fabricados?|na|no)$/;
@@ -27,12 +29,22 @@ export function isFardoProductionPreset(preset: { id?: string; kind?: string; na
 }
 
 /** “10 bags de pts … 1 fardo de pts”. O fardo fica no mesmo tipo do bag. */
-export function interpretFardoRuns(text: string, materials: BagMaterial[] = BAG_MATERIALS): FardoReading {
+export function interpretFardoRuns(
+  text: string,
+  materials: BagMaterial[] = BAG_MATERIALS,
+  carry?: { pending?: FardoPendingBag; keepPending?: boolean },
+): FardoReading {
   const pieces = quantityPieces(text);
-  if (!pieces.length) return { understood: [], unknown: [] };
   const understood: FardoRun[] = [];
   const unknown: string[] = [];
-  let pending: QuantityPiece | null = null;
+  let pending: QuantityPiece | null = carry?.pending
+    ? { qty: carry.pending.qty, raw: carry.pending.raw, rest: carry.pending.rest }
+    : null;
+  if (!pieces.length) {
+    if (pending && carry?.keepPending) return { understood: [], unknown: [], pending };
+    if (pending) return { understood: [], unknown: [pending.raw] };
+    return { understood: [], unknown: [] };
+  }
 
   const closePending = () => {
     if (!pending) return;
@@ -44,6 +56,12 @@ export function interpretFardoRuns(text: string, materials: BagMaterial[] = BAG_
     const role = pieceRole(piece.rest);
     if (role === 'bag') {
       closePending();
+      const phrase = typeWords(piece.rest);
+      const typed = phrase ? lookupBagType(phrase, materials) : {};
+      if (!phrase || !typed.material) {
+        unknown.push(typed.ambiguous?.length ? ambiguityNote(piece.raw, typed.ambiguous) : piece.raw);
+        continue;
+      }
       pending = piece;
       continue;
     }
@@ -55,6 +73,11 @@ export function interpretFardoRuns(text: string, materials: BagMaterial[] = BAG_
     if (outcome.run) understood.push(outcome.run);
     else unknown.push(outcome.note || `${pending.raw} / ${piece.raw}`);
     pending = null;
+  }
+  if (pending && carry?.keepPending) {
+    const held = { qty: pending.qty, raw: pending.raw, rest: pending.rest };
+    pending = null;
+    return { understood: mergeRuns(understood), unknown, pending: held };
   }
   closePending();
   return { understood: mergeRuns(understood), unknown };

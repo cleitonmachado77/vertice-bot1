@@ -65,7 +65,13 @@ async function saveBagCount(input: {
   previous?: FormDocument;
 }): Promise<FormDocument> {
   const alreadyApplied = Boolean(input.previous?.header.stock_applied);
+  const appliedQty = alreadyApplied
+    ? Number(input.previous?.header.stock_qty || input.previous?.header.counted_qty || 0)
+    : 0;
+  const nextQty = Number(input.item.quantity);
+  const delta = alreadyApplied ? nextQty - appliedQty : nextQty;
   const header: Record<string, string> = {
+    ...(input.previous?.header || {}),
     name: 'Bag',
     uom: 'Unidade',
     internal_ref: input.item.code,
@@ -78,15 +84,15 @@ async function saveBagCount(input: {
     source_cycle_id: input.cycleId,
     source_preset_id: input.sourcePresetId,
   };
-  if (alreadyApplied) header.stock_applied = input.previous?.header.stock_applied || '';
   const companyId = Number(input.companyOdooId || 0);
-  if (!alreadyApplied && companyId) {
+  if (companyId && delta !== 0) {
     try {
-      const stock = await addBagTypeStock(companyId, input.item.code, Number(input.item.quantity));
+      const stock = await addBagTypeStock(companyId, input.item.code, delta);
       header.odoo_id = String(stock.templateId);
       header.odoo_variant_id = String(stock.variantId);
       header.qty_on_hand = String(stock.balance);
-      header.stock_applied = input.cycleId;
+      header.stock_applied = input.previous?.header.stock_applied || input.cycleId;
+      header.stock_qty = input.item.quantity;
       header.odoo_synced_at = new Date().toISOString();
       header.odoo_sync_error = '';
       header.odoo_sync_pending = '';
@@ -94,6 +100,8 @@ async function saveBagCount(input: {
       header.odoo_sync_error = error instanceof Error ? error.message : String(error);
       header.odoo_sync_pending = '1';
     }
+  } else if (alreadyApplied) {
+    header.stock_qty = input.previous?.header.stock_qty || input.previous?.header.counted_qty || input.item.quantity;
   }
   const docId =
     input.previous?.id || (await createFormDocument('product', { companyOdooId: input.companyOdooId })).id;

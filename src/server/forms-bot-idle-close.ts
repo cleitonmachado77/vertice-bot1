@@ -2,6 +2,7 @@ import { zonedNow } from './clock.js';
 import { getSetting, many, one } from './db.js';
 import { missingPromptFor } from './forms-bot-capture.js';
 import { formsAnswersSummary } from './forms-bot-closing.js';
+import { countQuestionField, finalizeOpenCountAnswer, readOpenCount } from './count-collection.js';
 import { FORMS_BOT_CONFIRM_FIELD, FORMS_BOT_LINES_MORE_FIELD, isMarkedNewValue } from './forms-bot-fields.js';
 import { effectiveIdleRules, isQuietTime, parseFormsBotRules, type EffectiveIdleRules } from './forms-bot-rules.js';
 import { enqueueOutbound } from './outbound-outbox.js';
@@ -28,9 +29,16 @@ export type IdleRunResult = { closed: number; reminded: number; alerted: number;
 
 /** Falta só o fechamento (“Mais produtos?” e/ou confirmação): os dados obrigatórios já chegaram. */
 export function isReadyForIdleClose(questions: QuestionnaireQuestion[], answers: CycleAnswer[]): boolean {
+  const missing = missingQuestions(questions, answers);
+  const openCountReady = missing.length > 0 && missing.every((item) => {
+    if (!countQuestionField(item)) return false;
+    const saved = answers.find((row) => row.question_id === item.id)?.answer_text || '';
+    const state = readOpenCount(saved);
+    return Boolean(state?.understood.length) && !state?.pending;
+  });
+  if (openCountReady) return true;
   // Valor “[novo?]” aguardando o contato: encerrar sobrescreveria os itens novos com “não”.
   if (answers.some((row) => isMarkedNewValue(row.answer_text))) return false;
-  const missing = missingQuestions(questions, answers);
   return missing.length > 0 && missing.every((item) => CLOSING_FIELDS.has(String(item.export_field || '').trim()));
 }
 
@@ -192,14 +200,25 @@ async function applyIdleAction(input: {
     });
 
   if (action === 'close') {
-    const fill = context.missing.map((item) => ({
+    const finalized = context.missing.flatMap((item) => {
+      if (!countQuestionField(item)) return [];
+      const saved = context.answers.find((row) => row.question_id === item.id)?.answer_text || '';
+      const text = finalizeOpenCountAnswer(saved);
+      return text ? [{ questionId: item.id, text, type: 'text' }] : [];
+    });
+    if (finalized.length) await upsertAnswers(candidate.id, finalized);
+    const stillMissing = context.missing.filter((item) => !finalized.some((row) => row.questionId === item.id));
+    const fill = stillMissing.map((item) => ({
       questionId: item.id,
       text: String(item.export_field || '').trim() === FORMS_BOT_CONFIRM_FIELD ? IDLE_CONFIRM_ANSWER : IDLE_CLOSE_ANSWER,
       type: 'text',
     }));
-    await upsertAnswers(candidate.id, fill);
+    if (fill.length) await upsertAnswers(candidate.id, fill);
     await markCycleCompleted(candidate.id);
-    const text = idleCloseMessage(candidate.name || '', input.summary);
+    const closedCount = finalized.length > 0;
+    const text = closedCount
+      ? `${idleCloseMessage(candidate.name || '', input.summary)}\nDigite menu para enviar de novo ou escolher outra opção.`
+      : idleCloseMessage(candidate.name || '', input.summary);
     await send(`forms-bot:${candidate.id}:idle-close`, text, 'forms-bot-idle-close');
     await log(`forms-idle-close:${candidate.id}`, `encerrado por inatividade (${input.rules.closeMinutes} min)`, text);
     return `encerrado por inatividade: ${input.summary}`;

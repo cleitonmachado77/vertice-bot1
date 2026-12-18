@@ -16,14 +16,16 @@ export function findCatalogProduct(products: AgroProduct[], raw: string): AgroPr
     (item) => fold(item.name) === needle || fold(item.sigla || '') === needle,
   );
   if (exact) return exact;
+  // Sigla só como palavra inteira (“ABA 100 kg”, “Alface ACH”); “abacaxi” não pode virar ABA.
+  const words = new Set(needle.split(/[^a-z0-9]+/).filter(Boolean));
+  const bySigla = products.filter((item) => item.sigla && words.has(fold(item.sigla)));
+  if (bySigla.length === 1) return bySigla[0];
   if (needle.length >= 3) {
     const byName = products.filter((item) => fold(item.name).includes(needle));
     // "abacaxi" acha um só; "alface" com vários cadastros não escolhe sozinho.
     if (byName.length === 1) return byName[0];
   }
-  // Sigla só como palavra inteira (“ABA 100 kg”); “abacaxi” não pode virar ABA.
-  const words = new Set(needle.split(/[^a-z0-9]+/).filter(Boolean));
-  return products.find((item) => item.sigla && words.has(fold(item.sigla)));
+  return undefined;
 }
 
 /** Igual (sem acento/caixa) ou um único cadastro que contém o texto (≥ 4 letras). */
@@ -70,13 +72,21 @@ export type SuggestOption = { label: string; keys: string[] };
 
 /** Até `limit` cadastros mais parecidos com o que o contato mandou. */
 export function suggestClosest(raw: string, options: SuggestOption[], limit = 3): string[] {
+  const needle = fold(raw);
   return options
-    .map((option) => ({
-      label: option.label,
-      score: Math.max(...option.keys.filter(Boolean).map((key) => similarity(raw, key)), 0),
-    }))
+    .map((option) => {
+      const score = Math.max(...option.keys.filter(Boolean).map((key) => similarity(raw, key)), 0);
+      const extra = Math.min(
+        ...option.keys.filter(Boolean).map((key) => {
+          const folded = fold(key);
+          return folded.startsWith(needle) ? folded.length - needle.length : folded.length + 50;
+        }),
+        999,
+      );
+      return { label: option.label, score, extra };
+    })
     .filter((item) => item.score >= 0.5)
-    .sort((a, b) => b.score - a.score || a.label.localeCompare(b.label, 'pt-BR'))
+    .sort((a, b) => b.score - a.score || a.extra - b.extra || a.label.localeCompare(b.label, 'pt-BR'))
     .slice(0, limit)
     .map((item) => item.label);
 }

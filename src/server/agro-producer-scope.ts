@@ -11,6 +11,16 @@ export type ProducerScope = {
   properties: ScopedProperty[];
 };
 
+/** Uma propriedade só: o Bot já sabe o sítio e não precisa perguntar. */
+export function uniqueScopedProperty(scope: ProducerScope | null): ScopedProperty | undefined {
+  return scope?.properties.length === 1 ? scope.properties[0] : undefined;
+}
+
+export function agroPlaceLabel(scope: ProducerScope | null): string {
+  if (!scope?.properties.length) return '';
+  return scope.properties.map((item) => item.name).filter(Boolean).join(' / ');
+}
+
 /** Nome exato, ou o único nome que contém o texto. Vazio com uma propriedade usa essa. */
 export function matchScopedProperty(properties: ScopedProperty[], raw: string): ScopedProperty | undefined {
   const needle = fold(raw);
@@ -41,6 +51,19 @@ export function matchScopedPlot(
     }
   }
   return hits.length === 1 ? hits[0] : undefined;
+}
+
+export async function producerScopeForContactId(contactId: string): Promise<ProducerScope | null> {
+  const id = String(contactId || '').trim();
+  if (!id) return null;
+  const producer = await one<{ company_odoo_id: string }>(
+    `SELECT company_odoo_id FROM agro_producers
+     WHERE contact_id = $1 AND active = 1
+     LIMIT 1`,
+    [id],
+  );
+  if (!producer?.company_odoo_id) return null;
+  return producerScopeForContact(producer.company_odoo_id, id);
 }
 
 export async function producerScopeForContact(

@@ -82,6 +82,27 @@ test('o bot da entrega de fardos guarda quantidade e tipo', async () => {
   });
   assert.equal(ok?.kind, 'answers');
   if (ok?.kind !== 'answers') return;
-  assert.equal(ok.detail, 'entrega de fardos');
-  assert.deepEqual(JSON.parse(ok.accepted[0].text), [{ code: 'PTS', quantity: '3' }]);
+  assert.equal(ok.detail, 'entrega de fardos aberta');
+  assert.match(ok.summary, /3 fardo PTS/);
+  const closed = await tryFormsBotCapture({
+    inbound: 'não',
+    questionnaire,
+    questions: [question],
+    alreadySaved: [
+      {
+        id: 'a1',
+        cycle_id: 'c1',
+        question_id: 'q1',
+        answer_text: ok.accepted[0].text,
+        answer_type: 'text',
+        media_url: '',
+      },
+    ],
+    history: [],
+    pendingQuestionId: 'q1',
+  });
+  assert.equal(closed?.kind, 'answers');
+  if (closed?.kind !== 'answers') return;
+  assert.equal(closed.detail, 'entrega de fardos');
+  assert.deepEqual(JSON.parse(closed.accepted[0].text), [{ code: 'PTS', quantity: '3' }]);
 });

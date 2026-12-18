@@ -313,3 +313,10 @@ export function menuGreeting(contactName: string, minutes: number): string {
   const usable = first && /[a-zA-ZÀ-ÿ]/.test(first) && !/\d/.test(first);
   return usable ? `${hello}, ${first}!` : `${hello}!`;
 }
+
+/** Saudação do menu com a propriedade, sem tirar as opções numeradas. */
+export function menuGreetingWithPlace(contactName: string, minutes: number, place = ''): string {
+  const hello = menuGreeting(contactName, minutes);
+  const label = String(place || '').trim();
+  return label ? `${hello} ${label}.` : hello;
+}

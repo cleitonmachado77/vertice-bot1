@@ -1,3 +1,4 @@
+import { AGRO_CONTINUE_HINT } from './agro-bot-fields.js';
 import { menuFormName } from './bot-menu-rules.js';
 import { getSetting, many, run, setSetting } from './db.js';
 import { minutesFromClock } from './clock.js';
@@ -179,9 +180,11 @@ export async function formatFormsBotAgendaIntro(item: FormsBotAgendaItem): Promi
     return [
       `Certo! Vamos responder “${item.label}”:`,
       '',
-      'Pode mandar tudo de uma vez. Eu separo os dados e pergunto só o que faltar.',
+      'Pode mandar tudo de uma vez ou em partes. Eu separo os dados e pergunto só o que faltar.',
       '',
       first,
+      '',
+      AGRO_CONTINUE_HINT,
     ].join('\n');
   }
   const guided = await buildFormsBotGuidedPrompt({

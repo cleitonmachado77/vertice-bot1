@@ -1,5 +1,12 @@
 import { checkAgroCatalogAnswers } from './agro-answer-check.js';
-import { isAgroBotKind } from './agro-bot-fields.js';
+import {
+  agroAnswerDate,
+  agroAnswerQuantity,
+  agroDateIsValid,
+  isAgroBotKind,
+  isAgroDateField,
+} from './agro-bot-fields.js';
+import { zonedNow } from './clock.js';
 import { one, withTransaction } from './db.js';
 import {
   FORMS_BOT_LINES_FIELD,
@@ -32,12 +39,26 @@ async function expandFormsCatalogAnswers(input: {
   const kindRaw = String(input.formKind || '').trim();
   if (!input.accepted.length) return input.accepted;
   if (isAgroBotKind(kindRaw)) {
+    const today = zonedNow().date;
+    const byId = new Map(input.questions.map((item) => [item.id, item]));
+    const normalized = input.accepted.flatMap((item) => {
+      const field = String(byId.get(item.questionId)?.export_field || '').trim();
+      if (isAgroDateField(field)) {
+        if (!agroDateIsValid(item.text, today)) return [];
+        return [{ ...item, text: agroAnswerDate(item.text, today) }];
+      }
+      if (field === 'plantedQty' || field === 'quantity') {
+        const qty = agroAnswerQuantity(item.text);
+        return qty ? [{ ...item, text: qty }] : [];
+      }
+      return [item];
+    });
     return checkAgroCatalogAnswers({
       kind: kindRaw,
       companyOdooId: String(input.companyOdooId || '').trim(),
       contactId: input.contactId,
       questions: input.questions,
-      accepted: input.accepted,
+      accepted: normalized,
     });
   }
   if (!isFormKind(kindRaw)) return input.accepted;

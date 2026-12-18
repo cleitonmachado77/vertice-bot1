@@ -57,7 +57,7 @@ key: 'plantedQty',
       label: 'Área (talhão)',
       required: true,
       odoo: true,
-      body: 'Qual a área?',
+      body: 'Qual o código do talhão?',
     },
     { key: 'notes', label: 'Observações', body: 'Alguma observação?' },
   ],
@@ -91,7 +91,7 @@ key: 'plantedQty',
       key: 'plotName',
       label: 'Área (talhão)',
       required: true,
-      body: 'Qual a área?',
+      body: 'Qual o código do talhão?',
     },
     {
       key: 'close',
@@ -164,13 +164,16 @@ key: 'plantedQty',
       key: 'plotName',
       label: 'Área (talhão)',
       required: true,
-      body: 'Qual a área?',
+      body: 'Qual o código do talhão?',
     },
     { key: 'notes', label: 'Observações', body: 'Alguma observação?' },
   ],
 };
 
 export const AGRO_BOT_CONFIRM = '__confirm__';
+
+/** Durante o registro Agro. Sem “número da opção”, para o talhão e a quantidade continuarem sendo resposta. */
+export const AGRO_CONTINUE_HINT = 'Pode responder em partes. Digite menu para voltar às opções.';
 
 export function isAgroBotKind(value: string): value is AgroBotKind {
   return (AGRO_BOT_KINDS as readonly string[]).includes(value);
@@ -192,16 +195,90 @@ export function agroTabKind(tab: string): AgroBotKind {
   return 'agro_plantio';
 }
 
-/** “hoje”, “12/11/2026” ou AAAA-MM-DD. */
-export function agroAnswerDate(value: string, today: string): string {
-  const raw = String(value || '').trim().toLowerCase().replace(/\s+/g, '');
-  if (!raw || raw === 'hoje') return today;
-  const br = /^(\d{1,2})[/.-](\d{1,2})[/.-](\d{2}|\d{4})$/.exec(raw);
-  if (br) {
-    const year = br[3].length === 2 ? `20${br[3]}` : br[3];
-    return `${year}-${br[2].padStart(2, '0')}-${br[1].padStart(2, '0')}`;
+const DATE_FIELDS = new Set(['plantedOn', 'harvestedOn', 'deliveredOn', 'costOn']);
+
+export function isAgroDateField(field: string): boolean {
+  return DATE_FIELDS.has(field);
+}
+
+function isoDateIfReal(iso: string): string {
+  const match = /^(\d{4})-(\d{2})-(\d{2})$/.exec(iso);
+  if (!match) return '';
+  const year = Number(match[1]);
+  const month = Number(match[2]);
+  const day = Number(match[3]);
+  const date = new Date(Date.UTC(year, month - 1, day));
+  if (date.getUTCFullYear() !== year || date.getUTCMonth() !== month - 1 || date.getUTCDate() !== day) {
+    return '';
   }
-  return raw.slice(0, 10);
+  return iso;
+}
+
+function brDateToIso(day: string, month: string, yearRaw: string): string {
+  const year = yearRaw.length === 2 ? `20${yearRaw}` : yearRaw;
+  return isoDateIfReal(`${year}-${month.padStart(2, '0')}-${day.padStart(2, '0')}`);
+}
+
+/** “hoje”, “12/11/2026”, “17 12 2026”, “1 12 12 2026” ou AAAA-MM-DD. */
+export function agroAnswerDate(value: string, today: string): string {
+  const original = String(value || '').trim().toLowerCase().replace(/\s+/g, ' ');
+  const originalSpaced = /^(\d{1,2})\s+(\d{1,2})\s+(\d{2}|\d{4})$/.exec(original);
+  if (originalSpaced) return brDateToIso(originalSpaced[1], originalSpaced[2], originalSpaced[3]);
+  const stripped = stripAgroOptionPrefix(value) || String(value || '').trim();
+  const trimmed = stripped.trim().toLowerCase();
+  if (!trimmed || trimmed === 'hoje') return today;
+  const spaced = trimmed.replace(/\s+/g, ' ');
+  const brSpaced = /^(\d{1,2})\s+(\d{1,2})\s+(\d{2}|\d{4})$/.exec(spaced);
+  if (brSpaced) return brDateToIso(brSpaced[1], brSpaced[2], brSpaced[3]);
+  const raw = spaced.replace(/\s+/g, '');
+  const br = /^(\d{1,2})[/.-](\d{1,2})[/.-](\d{2}|\d{4})$/.exec(raw);
+  if (br) return brDateToIso(br[1], br[2], br[3]);
+  if (/^\d{4}-\d{2}-\d{2}/.test(raw)) return isoDateIfReal(raw.slice(0, 10));
+  return '';
+}
+
+export function agroDateIsValid(value: string, today: string): boolean {
+  return Boolean(agroAnswerDate(value, today));
+}
+
+/** Área falada em m², ha ou “metros” vira hectare. “600 metros linear” não é área. */
+export function agroAnswerAreaHa(value: string): string {
+  const raw = String(value || '')
+    .trim()
+    .toLowerCase()
+    .normalize('NFD')
+    .replace(/\p{M}/gu, '');
+  if (!raw || /linear/.test(raw)) return '';
+  const ha = /^(\d+(?:[.,]\d+)?)\s*(ha|hectares?)$/.exec(raw);
+  if (ha) return String(Number(ha[1].replace(',', '.')));
+  const m2 = /^(\d+(?:[.,]\d+)?)\s*(m2|m²|metros?\s*quadrados?|mts?\s*quadrados?|metros?|mts?)$/.exec(raw);
+  if (!m2) return '';
+  const meters = Number(m2[1].replace(',', '.'));
+  if (!Number.isFinite(meters) || meters <= 0) return '';
+  return String(Math.round((meters / 10000) * 10000) / 10000);
+}
+
+export function looksLikeAgroAreaMeasure(value: string): boolean {
+  return Boolean(agroAnswerAreaHa(value));
+}
+
+/** Tira “1)” / “2 ” do começo quando o produtor responde a lista numerada. */
+export function stripAgroOptionPrefix(value: string): string {
+  return String(value || '')
+    .trim()
+    .replace(/^\d{1,2}\s*[).:\-]\s*/, '')
+    .replace(/^[1-9]\s+(?=\d)/, '')
+    .trim();
+}
+
+export function agroAnswerQuantity(value: string): string {
+  const raw = stripAgroOptionPrefix(value);
+  const withUnit = /(\d+(?:[.,]\d+)?)\s*(mudas?|unidades?|un|kg|quilos?|cx|caixas?|maco?s?)/i.exec(raw);
+  if (withUnit) return withUnit[1].replace(',', '.');
+  const only = /^(\d+(?:[.,]\d+)?)$/.exec(raw.replace(/\s+/g, ''));
+  if (only) return only[1].replace(',', '.');
+  const first = /(\d+(?:[.,]\d+)?)/.exec(raw);
+  return first ? first[1].replace(',', '.') : '';
 }
 
 export function agroAnswerYes(value: string): boolean {

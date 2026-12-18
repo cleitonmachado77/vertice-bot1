@@ -136,6 +136,17 @@ test('itens depois do encerramento entram em “Mais produtos?”', () => {
   assert.equal(tryLateLinesCapture({ inbound: 'na verdade eram 30 kg de manga', questions, alreadySaved: closed }), null);
 });
 
+test('separação aberta com itens já entendidos pode encerrar por inatividade', () => {
+  const bags = [question('q', 'Quantidade e sigla (ex.: 50 pts)', 'qty_on_hand', 0)];
+  const open = answer('q', '[novo?] {"open":true,"understood":[{"code":"CRI","quantity":"3"}]}');
+  assert.equal(isReadyForIdleClose(bags, [open]), true);
+  const waiting = answer(
+    'q',
+    '[novo?] {"open":true,"understood":[],"pending":{"qty":10,"raw":"10 pts","rest":" pts"}}',
+  );
+  assert.equal(isReadyForIdleClose(bags, [waiting]), false);
+});
+
 test('regras do padrão e horário de silêncio', () => {
   assert.deepEqual(sanitizeFormsBotRules({ idle_reminder_minutes: '10', idle_close_minutes: '', confirm_before_close: 1 }), {
     idle_reminder_minutes: 10,
