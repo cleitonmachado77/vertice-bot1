@@ -33,11 +33,12 @@ export async function renderRsuDashboard(root, me = null) {
   await renderDashboardView(root, {
     title: 'Indicadores RSU',
     scope: isReciclarendaActive() ? 'hub' : 'entity',
+    module: 'rsu',
     me,
   });
 }
 
-async function renderDashboardView(root, { title, scope }) {
+async function renderDashboardView(root, { title, scope, module = '' }) {
   stopHubDashboard();
 
   root.innerHTML = `
@@ -52,7 +53,7 @@ async function renderDashboardView(root, { title, scope }) {
       ${renderDashboardShell()}
     </div>`;
 
-  await mountHubDashboard(root, { scope });
+  await mountHubDashboard(root, { scope, module });
 }
 
 /** Página inicial institucional para entidades (sem o dashboard consolidado). */

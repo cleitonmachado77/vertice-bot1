@@ -46,7 +46,7 @@ export async function loadBotActivity(body, scope = 'hub', module = '') {
       const companyId = getActiveCompanyId();
       if (companyId) params.set('companyId', companyId);
     }
-    if (module === 'agro') params.set('module', 'agro');
+    if (module) params.set('module', module);
     const query = params.toString();
     const data = await api(`/api/hub/bot-activity${query ? `?${query}` : ''}`);
     if (!list.isConnected) return;

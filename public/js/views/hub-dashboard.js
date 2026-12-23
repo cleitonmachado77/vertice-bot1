@@ -509,7 +509,7 @@ function agroBlockHtml(agro) {
     </article>`;
 }
 
-function paintBody(data, scope = 'hub') {
+function paintBody(data, scope = 'hub', module = '') {
   const stats = document.querySelector('#hub-stats');
   if (stats) stats.innerHTML = statsCards(data);
   const body = document.querySelector('#hub-dashboard-body');
@@ -519,7 +519,7 @@ function paintBody(data, scope = 'hub') {
     stockHtml() +
     botActivityHtml();
   loadStock(body, scope).catch(() => {});
-  loadBotActivity(body, scope).catch(() => {});
+  loadBotActivity(body, scope, module).catch(() => {});
 }
 
 function chartDefaults(Chart) {
@@ -769,6 +769,7 @@ export async function mountHubDashboard(root, options = {}) {
   const trigger = root.querySelector('#hub-dash-period');
   if (!trigger) return;
   const scope = options.scope === 'entity' ? 'entity' : 'hub';
+  const module = options.module || '';
   const period = currentMonthRange();
 
   const load = async () => {
@@ -787,7 +788,7 @@ export async function mountHubDashboard(root, options = {}) {
         if (companyId) params.set('companyId', companyId);
       }
       const data = await api(`/api/hub/dashboard?${params}`);
-      paintBody(data, scope);
+      paintBody(data, scope, module);
       try {
         await paintCharts(data);
       } catch (chartError) {
