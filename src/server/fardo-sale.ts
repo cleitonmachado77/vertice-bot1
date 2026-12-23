@@ -42,7 +42,13 @@ export function interpretFardoSales(text: string, materials: BagMaterial[] = BAG
   const pieces = String(text || '')
     .split(/\s*(?:,(?!\d)|;|\n|\s+\be\b\s+)\s*/i)
     .map((part) => part.trim())
-    .filter(Boolean);
+    .filter(Boolean)
+    // “suf 2720 kg suf 2640 kg”: dois fardos sem vírgula entre eles.
+    .flatMap((part) =>
+      (part.match(/(?:kgs?|quilos?|kilos?)\b/giu)?.length || 0) > 1
+        ? part.split(/(?<=(?:kgs?|quilos?|kilos?)\b)\s+/iu)
+        : [part],
+    );
   const understood: FardoSale[] = [];
   const unknown: string[] = [];
   for (const piece of pieces) {
@@ -117,22 +123,31 @@ export async function answerFardoSale(input: {
   | { kind: 'answers'; accepted: { questionId: string; text: string; type: string }[]; summary: string; detail: string }
   | null
 > {
-  const question = input.questions.find((item) => String(item.export_field || '').trim() === FARDO_SALE_FIELD);
+  const question = saleQuestion(input.questions);
   if (!question) return null;
   const isDelivery =
     String(input.questionnaire.sourcePresetId || '') === FARDO_DELIVERY_PRESET_ID ||
     String(question.body || '').startsWith('Qual fardo');
   if (!isDelivery) return null;
   const missing = missingQuestions(input.questions, input.alreadySaved);
-  if (!missing.some((item) => item.id === question.id)) return null;
   const pendingId = String(input.pendingQuestionId || '').trim();
-  const answering = pendingId ? pendingId === question.id : missing[0]?.id === question.id;
-  if (!answering) return null;
+  // Fardos enviados com o cliente ainda em aberto ficam guardados para depois da escolha.
+  const beforeCustomer = missing.some(
+    (item) => String(item.export_field || '').trim() === 'customer' && (!pendingId || pendingId === item.id),
+  );
+  if (!beforeCustomer) {
+    if (!missing.some((item) => item.id === question.id)) return null;
+    const answering = pendingId ? pendingId === question.id : missing[0]?.id === question.id;
+    if (!answering) return null;
+  }
 
   const saved = String(input.alreadySaved.find((row) => row.question_id === question.id)?.answer_text || '');
   const materials = materialsForCompany(Number(input.questionnaire.companyOdooId || 0));
   const reading = interpretFardoSales(input.inbound, materials);
-  const understood = mergeSaleCorrection(readPartial(saved), reading.understood);
+  // Número, nome do cliente ou pedido de lista: segue o fluxo da lista.
+  if (beforeCustomer && !reading.understood.length) return null;
+  const previous = salesFromAnswer(saved, Number(input.questionnaire.companyOdooId || 0)) || readPartial(saved);
+  const understood = mergeSaleCorrection(previous, reading.understood);
   if (!reading.understood.length && !reading.unknown.length) {
     return { kind: 'reask', text: fardoSaleClarification([], ['informe o fardo e o peso. Ex.: pap 87 kg']), pendingQuestionId: question.id };
   }
@@ -142,10 +157,20 @@ export async function answerFardoSale(input: {
       const stock = await fardoStock(Number(input.questionnaire.companyOdooId || 0));
       missingStock = salesInStock(understood, stock).missing;
     } catch (error) {
+      console.warn('venda de fardos: estoque indisponível:', error instanceof Error ? error.message : error);
+      // Com o cliente em aberto, a pergunta pendente continua sendo ele, para o número valer.
+      const customer = beforeCustomer
+        ? input.questions.find((item) => String(item.export_field || '').trim() === 'customer')
+        : undefined;
       return {
         kind: 'reask',
-        text: error instanceof Error ? error.message : 'Não consegui ver o estoque de fardos.',
-        pendingQuestionId: question.id,
+        text: [
+          'Não consegui conferir o estoque agora, então não anotei esses fardos. Mande de novo em instantes.',
+          customer ? 'Se quiser, já escolha o número do cliente.' : '',
+        ]
+          .filter(Boolean)
+          .join('\n'),
+        pendingQuestionId: (customer || question).id,
       };
     }
   }
@@ -176,6 +201,17 @@ export async function answerFardoSale(input: {
   };
 }
 
+function saleQuestion(questions: QuestionnaireQuestion[]): QuestionnaireQuestion | undefined {
+  return questions.find((item) => String(item.export_field || '').trim() === FARDO_SALE_FIELD);
+}
+
+/** Pergunta de fardos com venda pela metade: repete o que já foi entendido. */
+export function partialSalePrompt(question: QuestionnaireQuestion, saved: string): string {
+  if (String(question.export_field || '').trim() !== FARDO_SALE_FIELD) return '';
+  const understood = readPartial(saved);
+  return understood.length ? fardoSaleClarification(understood, []) : '';
+}
+
 export async function fardoStock(companyId: number): Promise<Map<string, number>> {
   if (!companyId) throw new Error('Empresa do Odoo obrigatória para ver o estoque de fardos');
   const materials = materialsForCompany(companyId);
@@ -204,12 +240,22 @@ export async function fardoStock(companyId: number): Promise<Map<string, number>
   return stock;
 }
 
+/** “4.317” é quatro mil trezentos e dezessete; “181,4” e “87.5” são decimais. */
+function parseWeight(raw: string): number {
+  const thousands = /^[1-9]\d{0,2}(?:\.\d{3})+(?:,\d+)?$/.test(raw);
+  return Number((thousands ? raw.replace(/\./g, '') : raw).replace(',', '.'));
+}
+
+/** Sem “kg”, só o número no fim e de 10 para cima conta como peso: “pbc 440”. */
+const BARE_WEIGHT_MIN = 10;
+
 function readSalePiece(piece: string, materials: BagMaterial[] = BAG_MATERIALS): { sale?: FardoSale; note?: string } {
-  const kg = /(\d+(?:[.,]\d+)?)\s*(?:kgs?|quilos?|kilos?)\b/iu.exec(piece);
-  if (!kg) return { note: piece };
-  const weight = Number(kg[1].replace(',', '.'));
-  if (!Number.isFinite(weight) || weight <= 0) return { note: piece };
-  const rest = `${piece.slice(0, kg.index)} ${piece.slice(kg.index + kg[0].length)}`.trim();
+  const kg = /(\d+(?:[.,]\d+)*)\s*(?:kgs?|quilos?|kilos?)\b/iu.exec(piece);
+  const bare = kg ? null : /^(.*\p{L}.*?)\s+(\d+(?:[.,]\d+)*)$/u.exec(piece);
+  if (!kg && !bare) return { note: piece };
+  const weight = parseWeight(kg ? kg[1] : bare![2]);
+  if (!Number.isFinite(weight) || weight <= 0 || (bare && weight < BARE_WEIGHT_MIN)) return { note: piece };
+  const rest = kg ? `${piece.slice(0, kg.index)} ${piece.slice(kg.index + kg[0].length)}`.trim() : bare![1].trim();
   const countMatch = /^(\d+(?:[.,]\d+)?)\s*(.*)$/u.exec(rest);
   const count = countMatch ? Number(countMatch[1].replace(',', '.')) : 1;
   const phrase = typeWords(countMatch ? countMatch[2] : rest);

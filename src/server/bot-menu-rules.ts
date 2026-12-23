@@ -300,6 +300,19 @@ export function formatMenu(node: MenuNode, options: { greeting?: string; hint?: 
   return [...(options.hint ? [options.hint] : []), header, '', ...lines, '', footer].join('\n');
 }
 
+/**
+ * A última fala do bot é um menu? Lista de catálogo (“Cliente — escolha o número”)
+ * também pede “o número da opção”, mas o número responde o formulário.
+ */
+export function menuPromptVisible(lastBotText: string): boolean {
+  if (
+    /O que deseja fazer hoje\?|Você está no menu|Digite \*menu\* a qualquer momento/.test(lastBotText)
+  ) {
+    return true;
+  }
+  return /Digite o número da opção/.test(lastBotText) && !/escolha (de novo )?o número/i.test(lastBotText);
+}
+
 /** A mensagem inteira é o número da opção. Nome, “sim” e “opção 3” não escolhem. */
 export function matchMenuOption(inbound: string, node: MenuNode): MenuOption | undefined {
   const folded = foldMenuText(inbound);

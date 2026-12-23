@@ -7,7 +7,7 @@ import {
 } from './bag-materials.js';
 import { FARDO_PRODUCTION_PRESET_ID, fardoClarification, interpretFardoRuns, type FardoRun } from './fardo-counts.js';
 import { answerFardoEntrega } from './fardo-entrega.js';
-import { answerFardoSale } from './fardo-sale.js';
+import { answerFardoSale, partialSalePrompt } from './fardo-sale.js';
 import { agroSuggestionPrompt } from './agro-answer-check.js';
 import { AGRO_CONTINUE_HINT, isAgroBotKind } from './agro-bot-fields.js';
 import { agroQuestionBody } from './agro-extract.js';
@@ -26,6 +26,7 @@ import {
   FORMS_BOT_LINES_FIELD,
   FORMS_BOT_LINES_MORE_FIELD,
   FARDO_RUN_FIELD,
+  FARDO_SALE_FIELD,
   fixedLinesProduct,
   hasExplicitUnit,
   isConfirmCorrectionAnswer,
@@ -176,6 +177,11 @@ export async function missingPromptFor(
           )
         : '';
     if (waitingProduct) return `Qual a quantidade de ${waitingProduct}?`;
+    const partialSale = partialSalePrompt(
+      missing[0],
+      String(answers.find((row) => row.question_id === missing[0]?.id)?.answer_text || ''),
+    );
+    if (partialSale) return partialSale;
     const pendingNew = markedAnswerFor(missing[0], answers);
     if (pendingNew) return newValuePrompt(questionnaire, missing[0], pendingNew);
     if (isConfirmQuestion(missing[0])) return confirmPromptText(questionnaire.questions, answers);
@@ -342,6 +348,8 @@ export async function tryFormsBotCapture(input: {
   if (fardoCapture) return fardoCapture;
   const entregaCapture = await answerFardoEntrega(input);
   if (entregaCapture) return entregaCapture;
+  const customerWithSale = await captureCustomerWithSale(input);
+  if (customerWithSale) return customerWithSale;
   const saleCapture = await answerFardoSale(input);
   if (saleCapture) return saleCapture;
   const rsuRecebimento = captureRsuRecebimento(input);
@@ -483,6 +491,52 @@ export async function tryFormsBotCapture(input: {
     accepted: linesCapture,
     summary,
     detail: 'linhas Forms (atalho)',
+  };
+}
+
+/**
+ * Venda de fardos com o cliente em aberto: “9   tet 4073 kg” é cliente + fardos.
+ * Com um espaço só (“10 pet 6449 kg”) não dá para saber se 10 é cliente ou quantidade: pergunta.
+ */
+async function captureCustomerWithSale(input: {
+  inbound: string;
+  questionnaire: Questionnaire;
+  questions: QuestionnaireQuestion[];
+  alreadySaved: CycleAnswer[];
+  history: { direction: string; text: string }[];
+  pendingQuestionId?: string;
+}): Promise<FormsBotCapture | null> {
+  const customer = missingQuestions(input.questions, input.alreadySaved).find(
+    (item) => String(item.export_field || '').trim() === 'customer',
+  );
+  if (!customer || !input.questions.some((item) => item.export_field === FARDO_SALE_FIELD)) return null;
+  const pendingId = String(input.pendingQuestionId || '').trim();
+  if (pendingId && pendingId !== customer.id) return null;
+
+  const lead = /^\s*(\d{1,3})(?:\s*[;\-–—]\s*|\s*,\s+|\s{2,})(\p{L}[\s\S]*)$/u.exec(input.inbound);
+  if (!lead) {
+    const unclear = /^\s*(\d{1,3}) (?!fardos?\b)\p{L}[\s\S]*\d/iu.exec(input.inbound);
+    if (!unclear || Number(unclear[1]) < 2) return null;
+    const rest = input.inbound.trim().slice(unclear[1].length).trim();
+    return {
+      kind: 'reask',
+      text: [
+        `Não ficou claro se ${unclear[1]} é o cliente ou a quantidade de fardos.`,
+        `Se for o cliente: “${unclear[1]}, ${rest}”.`,
+        `Se for a quantidade: “${unclear[1]} fardos ${rest}”.`,
+      ].join('\n'),
+      pendingQuestionId: customer.id,
+    };
+  }
+  const index = await tryResolveCatalogIndexAnswer({ ...input, inbound: lead[1], pendingQuestionId: customer.id });
+  if (!index) return null;
+  const sale = await answerFardoSale({ ...input, inbound: lead[2], pendingQuestionId: customer.id });
+  // Sem isto o número do cliente seria lido como quantidade de fardos.
+  if (sale?.kind !== 'answers') return sale;
+  return {
+    ...sale,
+    accepted: [{ questionId: index.questionId, text: index.value, type: 'text' }, ...sale.accepted],
+    summary: sale.detail === 'venda de fardos' ? `${index.value}; ${sale.summary}` : sale.summary,
   };
 }
 

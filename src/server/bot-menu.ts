@@ -23,6 +23,7 @@ import {
   matchMenuOption,
   menuGreetingWithPlace,
   menuKindLabel,
+  menuPromptVisible,
   isMenuFormKind,
   normalizeMenuForms,
   singleRegisterOption,
@@ -552,15 +553,6 @@ function menuStatus(status: string): MenuCycleStatus {
   if (status === 'in_progress') return 'in_progress';
   if (status === 'notified' || status === 'delivery_unknown') return 'notified';
   return 'open';
-}
-
-function menuPromptVisible(lastBotText: string): boolean {
-  return (
-    /O que deseja fazer hoje\?/.test(lastBotText) ||
-    /Você está no menu/.test(lastBotText) ||
-    /Digite \*menu\* a qualquer momento/.test(lastBotText) ||
-    /Digite o número da opção/.test(lastBotText)
-  );
 }
 
 async function readMenuState(

@@ -254,7 +254,7 @@ async function collectQuestionnaireReply(input: {
       // Itens depois do encerramento: o documento já existe e é atualizado (markCycleCompleted).
     const done = amending && captured.summary
       ? `Anotei: ${captured.summary}. Atualizei o registro.`
-      : (captured.detail === 'separação de bags' || captured.detail === 'produção de fardos' || captured.detail === 'entrega de fardos') && captured.summary
+      : (captured.detail === 'separação de bags' || captured.detail === 'produção de fardos' || captured.detail === 'entrega de fardos' || captured.detail === 'venda de fardos') && captured.summary
         ? completionReply(input.contactName).replace('Anotei tudo', `Anotei ${captured.summary}`)
         : completionReply(input.contactName);
       return {
@@ -279,6 +279,24 @@ async function collectQuestionnaireReply(input: {
       );
       return {
         text: [captured.summary, notice].filter(Boolean).join('\n\n'),
+        source: 'fallback',
+        detail: captured.detail,
+        completed: false,
+      };
+    }
+    if (captured.detail === 'venda de fardos parcial') {
+      // Mostra o que não foi entendido e, se faltar o cliente, a lista de novo.
+      const others = persisted.missing.filter((question) => question.export_field !== 'fardo_sale');
+      const list = others.length
+        ? await missingPromptFor(input.context.questionnaire, others, persisted.answers, input.context.cycle.contact_id)
+        : '';
+      await rememberCyclePrompt(
+        input.context.cycle.id,
+        promptQuestionId(persisted.missing),
+        'agente: venda parcial',
+      );
+      return {
+        text: [captured.summary, list, notice].filter(Boolean).join('\n\n'),
         source: 'fallback',
         detail: captured.detail,
         completed: false,
