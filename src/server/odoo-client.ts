@@ -35,13 +35,26 @@ type JsonRpcReply = {
 };
 
 const ODOO_RPC_TIMEOUT_MS = 90_000;
+/** Esperas entre tentativas quando o Odoo responde 429 (a chamada recusada não é executada). */
+const RATE_LIMIT_WAITS_MS = [1_000, 3_000, 8_000];
+
+async function postWithRetry(url: string, init: RequestInit): Promise<Response> {
+  for (let attempt = 0; ; attempt += 1) {
+    const response = await fetch(url, init);
+    if (response.status !== 429 || attempt >= RATE_LIMIT_WAITS_MS.length) return response;
+    const header = response.headers.get('retry-after');
+    const asked = header === null ? NaN : Number(header) * 1000;
+    const wait = Number.isFinite(asked) ? Math.min(Math.max(asked, 0), 15_000) : RATE_LIMIT_WAITS_MS[attempt];
+    await new Promise((resolve) => setTimeout(resolve, wait));
+  }
+}
 
 async function jsonRpc(config: OdooConfig, service: string, method: string, args: unknown[]): Promise<unknown> {
   if (!config.url) throw new OdooError('URL do Odoo não configurada');
   const controller = new AbortController();
   const timer = setTimeout(() => controller.abort(), ODOO_RPC_TIMEOUT_MS);
   try {
-    const response = await fetch(`${config.url}/jsonrpc`, {
+    const response = await postWithRetry(`${config.url}/jsonrpc`, {
       method: 'POST',
       headers: { 'content-type': 'application/json' },
       body: JSON.stringify({

@@ -14,7 +14,7 @@ let ensuring: Promise<void> | null = null;
 /** Um produto Bag e um produto Fardo, cada um com um tipo (variante) por sigla. */
 export function ensureBagMaterials(companyId: number): Promise<void> {
   if (ensuring) return ensuring;
-  ensuring = writeBagProduct(companyId).finally(() => {
+  ensuring = loadOrWriteBagProduct(companyId).finally(() => {
     ensuring = null;
   });
   return ensuring;
@@ -30,6 +30,47 @@ export function fardoVariantRef(companyId: number, code: string): BagVariantRef 
 
 function variantCode(code: string): string {
   return String(code || '').trim().toUpperCase();
+}
+
+/**
+ * Só grava no Odoo quando falta produto ou sigla. Regravar tudo são ~200 chamadas
+ * seguidas, e o Odoo passa a recusar com HTTP 429.
+ */
+async function loadOrWriteBagProduct(companyId: number): Promise<void> {
+  if (await loadVariants(companyId)) return;
+  await writeBagProduct(companyId);
+}
+
+/** Lê as variantes já cadastradas; true se Bag e Fardo têm todas as siglas da empresa. */
+async function loadVariants(companyId: number): Promise<boolean> {
+  if (!companyId) return false;
+  const materials = materialsForCompany(companyId);
+  if (!materials.length) return false;
+  const templates = await odooSearchRead<{ id: number; name: string }>(
+    'product.template',
+    [['company_id', '=', companyId], ['name', 'in', [BAG_PRODUCT_NAME, FARDO_PRODUCT_NAME]]],
+    ['name'],
+  );
+  const bag = templates.find((row) => row.name === BAG_PRODUCT_NAME);
+  const fardo = templates.find((row) => row.name === FARDO_PRODUCT_NAME);
+  if (!bag || !fardo) return false;
+  const variants = await odooSearchRead<{ id: number; default_code: string | false; product_tmpl_id: [number, string] }>(
+    'product.product',
+    [['product_tmpl_id', 'in', [bag.id, fardo.id]]],
+    ['default_code', 'product_tmpl_id'],
+    { limit: 500 },
+  );
+  let complete = true;
+  for (const [templateId, target] of [[bag.id, variantsByCompany], [fardo.id, fardoVariantsByCompany]] as const) {
+    const refs = new Map<string, BagVariantRef>();
+    for (const variant of variants) {
+      const code = variantCode(variant.default_code || '');
+      if (code && variant.product_tmpl_id?.[0] === templateId) refs.set(code, { templateId, variantId: variant.id });
+    }
+    target.set(companyId, refs);
+    if (!materials.every((item) => refs.has(variantCode(item.code)))) complete = false;
+  }
+  return complete;
 }
 
 async function writeBagProduct(companyId: number): Promise<void> {
@@ -161,10 +202,14 @@ async function assignVariantCodes(
   companyId: number,
   materials: BagMaterial[],
 ): Promise<void> {
-  const variants = await odooSearchRead<{ id: number; product_template_attribute_value_ids: number[] }>(
+  const variants = await odooSearchRead<{
+    id: number;
+    default_code: string | false;
+    product_template_attribute_value_ids: number[];
+  }>(
     'product.product',
     [['product_tmpl_id', '=', templateId]],
-    ['product_template_attribute_value_ids'],
+    ['default_code', 'product_template_attribute_value_ids'],
     { limit: 120 },
   );
   const ptavIds = variants.flatMap((row) => row.product_template_attribute_value_ids || []);
@@ -188,7 +233,7 @@ async function assignVariantCodes(
   for (const variant of variants) {
     const code = (variant.product_template_attribute_value_ids || []).map((id) => codeByPtav.get(id)).find(Boolean);
     if (!code) continue;
-    await odooWrite('product.product', [variant.id], { default_code: code });
+    if (variant.default_code !== code) await odooWrite('product.product', [variant.id], { default_code: code });
     refs.set(code, { templateId, variantId: variant.id });
   }
   target.set(companyId, refs);
